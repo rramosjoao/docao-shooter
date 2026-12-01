@@ -6,13 +6,14 @@ import { makeZombie, animateZombie } from './invasion-gfx.js';
 import { lookToSkin } from './shared/closet.js';
 import * as pitMod from './shared/pocilga.js';
 import * as granjaMod from './shared/granja.js';
+import * as sniperMod from './shared/sniper-course.js?v=sniper-course';
 import * as pitBonus from './shared/pocilga-bonus.js';
 import * as granjaBonus from './shared/granja-bonus.js';
 import { bonusLine as pitBonusLine } from './shared/pocilga-bonus.js';
 import { mountBonusTarget, clearBonusTarget, tickBonusTarget, offerBonus, armBonus, takeBonusShot, bonusAdjust, bonusSnap, bindCourseBonus } from './pocilga-bonus.js';
 
 let courseMod = pitMod;
-function useCourse(id) { courseMod = id === 'granja' ? granjaMod : pitMod; }
+function useCourse(id) { courseMod = id === 'sniper' ? sniperMod : id === 'granja' ? granjaMod : pitMod; }
 const PIT = new Proxy(pitMod.PIT, { get: (_t, k) => courseMod.PIT[k] });
 const pitTargets = (...a) => courseMod.pitTargets(...a);
 const boardAabb = (...a) => courseMod.boardAabb(...a);
@@ -36,7 +37,7 @@ import {
   GHOST_DT, GHOST_TOP, GHOST_MAX_BYTES, coursePath, decodeGhost, encodeGhost, sampleAt, stampArcs,
   liveDelta, projectPath, validateSamples, shouldUploadTop, formatDelta, formatGhostTime,
   bytesToBase64, base64ToBytes,
-} from './shared/ghost.js?v=fantasma-merge';
+} from './shared/ghost.js?v=sniper-course';
 import { clearPitRankCache } from './pocilga-tab.js?v=fantasma-merge';
 
 const LOCAL_KEY = 'docao.pocilga.best';
@@ -289,6 +290,14 @@ function makeBoard(t, ground) {
   ));
   face.position.set(0, h / 2, BOARD.d / 2 + 0.02);
   pivot.add(face);
+  if (PIT.map === 'sniper' && enemy) {
+    const ring = own(new THREE.Mesh(
+      new THREE.RingGeometry(Math.max(0.07, 0.11 * scale), Math.max(0.12, 0.18 * scale), 24),
+      new THREE.MeshBasicMaterial({ color: 0xf2c94c, side: THREE.DoubleSide }),
+    ));
+    ring.position.set(0, h * 0.45, BOARD.d / 2 + 0.04);
+    pivot.add(ring);
+  }
   if (enemy) {
     const gun = own(new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.12, 0.78), new THREE.MeshLambertMaterial({ color: 0x1c140e })));
     gun.position.set(0.22 * scale, h * 0.5, BOARD.d / 2 + 0.42);
@@ -349,6 +358,7 @@ function yell(text) {
 function paintTalk(force) {
   const el = $('pitTalk');
   if (!el) return;
+  if (document.body.dataset.hidePitTalk === '1') { el.classList.add('hidden'); if (coach && coach.bubble) coach.bubble.visible = false; return; }
   const yelling = performance.now() < shoutUntil && !!shout;
   const show = !!(run && (yelling || (!run.done && !run.started)));
   el.classList.toggle('hidden', !show);
@@ -396,7 +406,7 @@ function pushEvent(k, extra) {
   run.events.push({ k, t: last && t < last.t ? last.t : t, ...extra });
 }
 
-function standing(b) { return b.phase === 'up' || (b.phase === 'rise' && b.anim > 0.72); }
+function standing(b) { return !b.sniperHidden && (b.phase === 'up' || (b.phase === 'rise' && b.anim > 0.72)); }
 
 function placeCoach() {
   const skin = lookToSkin('x1.0.c.c10');
@@ -759,6 +769,16 @@ export function pitHit(id, weapon, shot) {
   return true;
 }
 
+export function pitVolley(ox, oy, oz, dx, dy, dz, maxT, weapon) {
+  if (PIT.map !== 'sniper') {
+    const ph = pitRay(ox, oy, oz, dx, dy, dz, maxT);
+    if (!ph) return null;
+    pitHit(ph.id, weapon, { ox, oy, oz, dx, dy, dz });
+    return { end: ph.t };
+  }
+  return sniperVolley(ox, oy, oz, dx, dy, dz, weapon);
+}
+
 export function pitMelee(ox, oy, oz, dx, dy, dz) {
   if (!run || !run.started || run.done || PIT.knife == null) return false;
   let best = null, bestD = 1.9;
@@ -784,7 +804,7 @@ const cardOpen = () => {
   const el = $('pitOver');
   return !!(el && !el.classList.contains('hidden'));
 };
-export function pitHolding() { return false; }
+export function pitHolding() { return !!(run && PIT.map === 'sniper' && run.gap); }
 export function pitFinished() { return !!(run && run.done); }
 export function pitResultOn() { return !!(run && run.done && cardOpen()); }
 export function pitEscQuiet() { return performance.now() < escQuietUntil; }
@@ -805,6 +825,7 @@ function liveStars(clock, civs, started) {
 }
 
 function paintHud() {
+  if (PIT.map === 'sniper') return paintSniperHud();
   const timer = $('timer'), leader = $('leader'), score = $('score'), lb = $('lb');
   if (!run || !timer) return;
   const view = run.events.length >= 2 ? inspectRun(run.events) : null;
@@ -828,6 +849,8 @@ function paintHud() {
   const cod = $('pitCod');
   if (cod) {
     cod.classList.remove('hidden');
+    const bonusEl = $('pitCodBonus'); if (bonusEl) bonusEl.classList.add('hidden');
+    const evEl = $('pitCodEvent'); if (evEl) evEl.classList.add('hidden');
     const time = $('pitCodTime');
     if (time) time.textContent = clockText;
     const en = $('pitCodEnemy');
@@ -866,6 +889,7 @@ function rankRows(rows, meNick) {
 }
 
 function paintCard(result, extra) {
+  if (PIT.map === 'sniper') return paintSniperCard(result, extra);
   const card = $('pitCard');
   if (!card || !result) return;
   const best = readBest();
@@ -995,7 +1019,8 @@ function stepZeds(dt) {
 }
 function stepMovers(dt) {
   let t;
-  if (PIT.map === 'granja') t = run.started ? run.clock : 0;
+  if (PIT.map === 'sniper') t = run && run.started ? Math.max(0, run.clock - (run.roundT0 || 0)) : 0;
+  else if (PIT.map === 'granja') t = run.started ? run.clock : 0;
   else { run.moverT += dt; t = run.moverT; }
   for (const b of boards) {
     if (!b.move || b.phase === 'fall' || b.phase === 'dead') continue;
@@ -1072,7 +1097,7 @@ async function mountGhost(row, mine) {
     miss: '',
   };
 }
-const BOARD_MAPS = new Set(['pocilga']);
+const BOARD_MAPS = new Set(['pocilga', 'sniper']);
 const BALL_R = 0.09;
 let knownRows = [];
 let knownMe = null;
@@ -1136,7 +1161,7 @@ function paintBoard(rows, pb, note) {
   c.textAlign = 'center';
   c.textBaseline = 'middle';
   c.font = '800 52px Fredoka, sans-serif';
-  c.fillText('RANKING', w / 2, 150);
+  c.fillText(PIT.map === 'sniper' ? 'GRANJA' : 'RANKING', w / 2, 150);
   c.font = '800 78px Fredoka, sans-serif';
   c.fillText('ATIRE NA BOLINHA', w / 2, 260);
   c.fillText('PRA LIGAR O FANTASMA', w / 2, 360);
@@ -1289,8 +1314,13 @@ function mountBoard() {
   tex.anisotropy = 4;
   const group = new THREE.Group();
   group.name = 'quadro-ranking';
-  group.position.set(16.02, 1.36, -16.15);
-  group.rotation.y = -Math.PI / 2;
+  if (PIT.map === 'sniper' && PIT.board) {
+    group.position.set(PIT.board.x, PIT.board.y, PIT.board.z);
+    group.rotation.y = PIT.board.yaw;
+  } else {
+    group.position.set(16.02, 1.36, -16.15);
+    group.rotation.y = -Math.PI / 2;
+  }
   const wood = new THREE.Mesh(
     new THREE.BoxGeometry(FACE_W + 0.14, FACE_H + 0.14, 0.06),
     new THREE.MeshLambertMaterial({ color: 0x6a3a18 }),
@@ -1391,8 +1421,331 @@ export function courseSamples() {
   return run.samples.map((s) => ({ t: s.t, x: s.x, y: s.y, z: s.z, yaw: s.yaw, shot: s.shot, reload: s.reload }));
 }
 
+let gate = null;
+
+function mountSniperSign(text, x, y, z, yaw, w, h, bg, fg) {
+  const c = document.createElement('canvas');
+  c.width = 512; c.height = 256;
+  const g = c.getContext('2d');
+  g.fillStyle = bg; g.fillRect(0, 0, 512, 256);
+  g.strokeStyle = fg; g.lineWidth = 16; g.strokeRect(12, 12, 488, 232);
+  g.fillStyle = fg; g.font = '800 84px Fredoka, sans-serif';
+  g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.fillText(text, 256, 136);
+  const tex = new THREE.CanvasTexture(c);
+  if ('colorSpace' in tex && THREE.SRGBColorSpace) tex.colorSpace = THREE.SRGBColorSpace;
+  const mesh = own(new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map: tex, side: THREE.DoubleSide })));
+  mesh.position.set(x, y, z);
+  mesh.rotation.y = yaw;
+  root.add(mesh);
+}
+
+function mountSniperSet() {
+  mountSniperSign(sniperMod.CAPATAZ_TITLE.toUpperCase(), 0, 2.15, 4.22, Math.PI, 2.4, 0.7, '#6a3a18', '#f4e2b0');
+  mountSniperSign(sniperMod.MAP_LABEL.toUpperCase(), -6.9, 3.2, -4, Math.PI / 2, 3.2, 0.9, '#8d2a22', '#fff6e4');
+  mountSniperSign('10 m', -6.7, 2.2, -8.2, Math.PI / 2, 1.2, 0.45, '#f4e2b0', '#3a2414');
+  mountSniperSign('40 m', 6.6, 2.4, -36, -Math.PI / 2, 1.2, 0.45, '#f4e2b0', '#3a2414');
+  const warm = new THREE.PointLight(0xffe0b0, 2.4, 22, 1.2);
+  warm.position.set(0, 4.4, -8);
+  const bench = new THREE.PointLight(0xfff0d0, 1.6, 10, 1.1);
+  bench.position.set(0, 2.35, 2.4);
+  const far = new THREE.PointLight(0xfff6d8, 1.8, 40, 1.4);
+  far.position.set(0, 4.2, -34);
+  root.add(warm, bench, far);
+  const wood = new THREE.MeshLambertMaterial({ color: 0x6a3a22 });
+  const leaf = new THREE.BoxGeometry(2.35, 3.05, 0.14);
+  const left = own(new THREE.Mesh(leaf, wood));
+  const right = own(new THREE.Mesh(leaf, wood));
+  const hingeL = new THREE.Group();
+  hingeL.position.set(-2.4, 0, -20.22);
+  left.position.set(1.175, 1.525, 0);
+  hingeL.add(left);
+  const hingeR = new THREE.Group();
+  hingeR.position.set(2.4, 0, -20.22);
+  right.position.set(-1.175, 1.525, 0);
+  hingeR.add(right);
+  root.add(hingeL, hingeR);
+  gate = { left: hingeL, right: hingeR, t: 0, open: false };
+}
+
+function sniperRoundSpec() {
+  return sniperMod.roundOf(run.sniperRound) || sniperMod.ROUNDS[0];
+}
+
+function showSniperRound(n) {
+  for (const b of boards) {
+    if (b.round !== n) continue;
+    if (b.phase === 'down') { b.phase = 'rise'; b.anim = 0; b.grp.visible = true; b.sniperHidden = false; }
+  }
+}
+
+function syncSniperBoards(view) {
+  const down = new Set(view && view.down || []);
+  for (const b of boards) {
+    if (down.has(b.id) && (b.phase === 'up' || b.phase === 'rise')) { b.phase = 'fall'; b.anim = 0; b.sniperHidden = false; b.grp.visible = true; }
+  }
+}
+
+function sniperLeft() {
+  const view = run.events.length >= 2 ? inspectRun(run.events) : null;
+  const down = new Set(view && view.down || []);
+  return pitTargets().filter((t) => t.round === run.sniperRound && !down.has(t.id));
+}
+
+function armSniperGun(index) {
+  const spec = sniperMod.ROUNDS.find((r) => r.weapon === (index == null ? run.weapon : index)) || sniperRoundSpec();
+  run.weapon = spec.weapon;
+  if (deps && deps.armPistol) deps.armPistol();
+  const p = deps && deps.player();
+  if (p && deps.reserveCap) {
+    const cap = deps.reserveCap(spec.weapon);
+    if (cap > 0) p.reserve[spec.weapon] = cap;
+    p.mag[spec.weapon] = sniperMod.GUNS[spec.key].mag;
+    p.reloadEnd = 0;
+  }
+}
+
+function openSniperGate() {
+  if (!gate || gate.open) return;
+  gate.open = true;
+  if (deps && deps.openDoor) deps.openDoor();
+}
+
+function finishSniper() {
+  if (!run || run.done) return;
+  pushEvent('finish');
+  captureSample(true);
+  closeRun();
+}
+
+function closeSniperRound() {
+  if (!run || run.done || run.closing) return;
+  run.closing = true;
+  pushEvent('roundEnd', { n: run.sniperRound });
+  const view = inspectRun(run.events);
+  run.lastEvent = view.last || run.lastEvent;
+  if (run.sniperRound >= 3) { finishSniper(); return; }
+  run.gap = true;
+  run.gapLeft = sniperMod.SCORE.gap;
+  run.gapShown = 0;
+  armSniperGun(sniperMod.ROUNDS[run.sniperRound].weapon);
+  banner(`${sniperMod.CAPATAZ_TITLE} · 3`, false, 0.9);
+}
+
+function endSniperGap() {
+  run.gap = false;
+  run.closing = false;
+  run.sniperRound += 1;
+  run.roundT0 = run.clock;
+  pushEvent('round', { n: run.sniperRound });
+  armSniperGun();
+  showSniperRound(run.sniperRound);
+  if (run.sniperRound === 3) openSniperGate();
+  const spec = sniperRoundSpec();
+  banner(`Round ${spec.n} · ${sniperMod.GUNS[spec.key].chip}`, false, 1.3);
+}
+
+function hideSniperPops() {
+  if (!run) return;
+  const local = run.started ? Math.max(0, run.clock - (run.roundT0 || 0)) : 0;
+  for (const b of boards) {
+    if (b.phase === 'fall' || b.phase === 'dead') continue;
+    const mine = b.round === run.sniperRound && b.phase !== 'down';
+    const on = mine && sniperMod.exposed(b, local);
+    b.sniperHidden = !on;
+    if (b.phase !== 'fall') b.grp.visible = !!on;
+  }
+}
+
+function sniperVolley(ox, oy, oz, dx, dy, dz, weapon) {
+  if (!run || run.done || run.gap) return null;
+  if (!run.started) {
+    run.started = true;
+    run.clock = 0;
+    run.roundT0 = 0;
+    run.sniperRound = 1;
+    run.samples = [];
+    run.nextSample = GHOST_DT;
+    run.shot = false;
+    run.reload = false;
+    run.events = [];
+    pushEvent('start');
+    pushEvent('round', { n: 1 });
+    const p = deps.player();
+    if (p) pushSample(0, p);
+    banner('JÁ!', false, 0.6);
+  }
+  const spec = sniperRoundSpec();
+  if (weapon !== spec.weapon) return null;
+  const before = run.events.slice();
+  pushEvent('shot', { n: run.sniperRound, w: weapon, ox, oy, oz, dx, dy, dz });
+  const view = inspectRun(run.events);
+  if (!view || view.reason === 'diário' || view.reason === 'ordem' || view.reason === 'arma' || view.reason === 'cadência' || view.reason === 'tempo') {
+    run.reject = view && view.reason;
+    run.events = before;
+    return null;
+  }
+  syncSniperBoards(view);
+  run.lastEvent = view.last || '';
+  if (view.last) banner(view.last, view.last === '+ERRO', 1.15);
+  if (view.last && view.last !== '+ERRO') deps.sfx.hit();
+  else if (view.last === '+ERRO') deps.sfx.oink();
+  if (!sniperLeft().length) closeSniperRound();
+  return { end: view.shotEnd };
+}
+
+function paintSniperHud() {
+  const timer = $('timer'), leader = $('leader'), score = $('score'), lb = $('lb');
+  if (!run || !timer) return;
+  const view = run.events.length >= 2 ? inspectRun(run.events) : null;
+  const bonus = view ? view.bonus : 0;
+  const penalty = view ? view.penalty : 0;
+  const shown = Math.max(0, (run.started ? run.clock : 0) - bonus + penalty);
+  const clockText = !run.started ? '0:00.00' : (run.done && run.result && run.result.final != null ? formatPit(run.result.final) : formatPit(shown));
+  if (!run.started) timer.textContent = 'LARGADA';
+  else if (run.gap) timer.textContent = 'TROCA';
+  else timer.textContent = clockText;
+  const spec = sniperRoundSpec();
+  const left = sniperLeft().length;
+  const total = pitTargets().filter((t) => t.round === run.sniperRound).length;
+  let lead = PIT.leadIdle || sniperMod.courseTitle();
+  if (run.done) lead = 'Bancada fechada. R ou T tenta de novo.';
+  else if (run.gap) lead = `Próxima arma em ${Math.max(1, Math.ceil(run.gapLeft))} s`;
+  else if (run.started) lead = left ? `Round ${spec.n}/3 · faltam ${left}` : 'Round limpo';
+  if (leader) { leader.textContent = lead; leader.dataset.h = ''; }
+  const gunName = sniperMod.GUNS[spec.key].chip;
+  if (score) score.textContent = run.started ? `${gunName} · bônus ${bonus.toFixed(2)} s` : (PIT.hudIdle || sniperMod.courseTitle());
+  const cod = $('pitCod');
+  if (cod) {
+    cod.classList.remove('hidden');
+    const time = $('pitCodTime');
+    if (time) time.textContent = clockText;
+    const en = $('pitCodEnemy');
+    if (en) en.textContent = `ROUND ${spec.n}/3`;
+    const cv = $('pitCodCivil');
+    if (cv) cv.textContent = `ALVOS ${left}/${total}`;
+    const bonusEl = $('pitCodBonus');
+    if (bonusEl) { bonusEl.classList.remove('hidden'); bonusEl.textContent = `BÔNUS −${bonus.toFixed(2)} s`; }
+    const ev = $('pitCodEvent');
+    if (ev) {
+      ev.classList.toggle('hidden', !run.lastEvent);
+      ev.textContent = run.lastEvent || '';
+    }
+    const stars = $('pitCodStars');
+    if (stars) {
+      const n = run.done && run.result ? (run.result.stars || 0) : (run.started && shown <= PIT.star3 ? 3 : run.started && shown <= PIT.star2 ? 2 : run.started ? 1 : 0);
+      stars.innerHTML = [0, 1, 2].map((i) => `<i class="${i < n ? 'on' : 'off'}">★</i>`).join('');
+    }
+  }
+  const gh = $('pitGhostHud');
+  if (gh) {
+    if (ghost && ghost.best != null && run.started) {
+      const d = ghost.delta;
+      const cls = d == null ? '' : d > 0.049 ? 'behind' : d < -0.049 ? 'ahead' : '';
+      const delta = d == null ? '' : ` <b class="${cls}">${formatDelta(d)}</b>`;
+      gh.classList.remove('hidden');
+      gh.innerHTML = `Ghost: ${esc(ghost.nick)} ${formatGhostTime(ghost.best)}${delta}`;
+    } else if (run.ghostMiss) {
+      gh.classList.remove('hidden');
+      gh.textContent = run.ghostMiss;
+    } else gh.classList.add('hidden');
+  }
+  if (lb) lb.innerHTML = `<div class="lbh"><span>${PIT.title}</span><span>relógio</span></div><div class="row me"><span>1</span><span class="dot" style="background:#e07a6a"></span><span class="n">você</span><span class="k">${timer.textContent}</span></div>`;
+  const ban = $('pitBanner');
+  if (ban && performance.now() > bannerUntil) { ban.classList.add('hidden'); bannerText = ''; }
+  paintTalk(false);
+}
+
+function paintSniperCard(result, extra) {
+  const card = $('pitCard');
+  if (!card || !result) return;
+  const best = readBest();
+  const sug = result.suggestion || suggestion(result.stars);
+  const remote = extra && extra.remote;
+  const logged = !!(getToken() && getAccount() && !getAccount().dev);
+  let note = GUEST_RANK_NOTE;
+  if (logged) {
+    if (!remote) note = 'Mandando o tempo para o ranking…';
+    else if (remote.guest) note = GUEST_RANK_NOTE;
+    else if (remote.ok && remote.saved) note = 'Este tempo entrou no ranking da conta.';
+    else if (remote.error) note = esc(remote.error);
+    else note = rankRejectNote(remote.run);
+  }
+  const rows = (remote && remote.rows) || (extra && extra.rank && extra.rank.rows) || [];
+  const me = (remote && remote.me) || (extra && extra.rank && extra.rank.me);
+  const table = (result.rounds || []).map((r) => {
+    const spec = sniperMod.roundOf(r.n);
+    const name = spec ? sniperMod.GUNS[spec.key].chip : `Round ${r.n}`;
+    return `<tr><td>${r.n} ${esc(name)}</td><td>${formatPit(r.raw)}</td><td>−${r.bonus.toFixed(2)}</td><td>+${r.penalty.toFixed(2)}</td><td>${formatPit(r.final)}</td></tr>`;
+  }).join('');
+  card.innerHTML = `
+    <button type="button" id="pitDismiss" class="pit-x" aria-label="Fechar">×</button>
+    <p class="pit-kicker">${esc(sniperMod.MAP_LABEL)} · ${esc(sniperMod.CAPATAZ_TITLE)}</p>
+    <h2>${result.finished ? esc(sniperMod.courseTitle()) : 'Incompleta'}</h2>
+    <p class="pit-time">${result.finished ? formatPit(result.final) : '—'}</p>
+    <p class="pit-stars" aria-label="${result.stars} estrelas">${starsTxt(result.stars || 0)}</p>
+    <table class="pit-rounds"><thead><tr><th>Round</th><th>Bruto</th><th>Bônus</th><th>Penalidade</th><th>Final</th></tr></thead><tbody>${table}</tbody></table>
+    <p class="pit-split">Relógio ${formatPit(result.raw)} · bônus −${(result.bonus || 0).toFixed(2)} s · penalidade +${(result.penalty || 0).toFixed(2)} s</p>
+    <p class="pit-sug">${result.finished ? `Sugestão do Docão: <b>${esc(sug.label)}</b> · ${esc(sug.hint)}` : 'A bancada não fechou.'}</p>
+    <p class="pit-best">Seu melhor ${logged && me ? 'na conta' : 'neste navegador'}: <b>${logged && me ? formatRankClock(me.best) + ' ' + starsTxt(me.stars) : (best ? formatRankClock(best.final) + ' ' + starsTxt(best.stars) : '—')}</b>${me ? ` · ranking ${me.place}º` : ''}</p>
+    <h3>Mais rápidos · ${esc(sniperMod.MAP_LABEL)}</h3>
+    ${rankRows(rows, me && me.nick)}
+    <p class="pit-note">${note}</p>
+    <p class="pit-how">Centro tira ${sniperMod.SCORE.center.toFixed(2)} s. Cada alvo extra do mesmo tiro tira mais, e o combo cresce. Tempo que sobra no round também tira. Erro soma ${sniperMod.SCORE.miss.toFixed(0)} s. Placa de pé soma ${sniperMod.SCORE.alive.toFixed(1)} s. R ou T recomeça.</p>
+    <div class="pit-actions"><button type="button" id="pitAgain">DE NOVO · R / T</button><button type="button" id="pitClose" class="secondary">FECHAR · ESC</button></div>`;
+  const again = $('pitAgain'), close = $('pitClose'), x = $('pitDismiss');
+  if (again) again.onclick = () => restartCourse();
+  if (close) close.onclick = () => dismissResult();
+  if (x) x.onclick = () => dismissResult();
+}
+
+function tickSniper(dt) {
+  if (!run || !deps) return;
+  lineAt += dt;
+  if (coach) coach.model.group.position.y = PIT.tower.y + Math.sin(lineAt * 1.7) * 0.04;
+  for (const b of boards) {
+    if (b.phase === 'rise' || b.phase === 'fall') {
+      b.anim += dt / (b.phase === 'rise' ? 0.28 : 0.22);
+      if (b.anim >= 1) { b.anim = 1; b.phase = b.phase === 'rise' ? 'up' : 'dead'; if (b.phase === 'dead') b.grp.visible = false; }
+    }
+    pose(b);
+  }
+  if (gate && gate.open && gate.t < 1) {
+    gate.t = Math.min(1, gate.t + dt / 0.7);
+    const a = ease(gate.t) * 1.45;
+    gate.left.rotation.y = -a;
+    gate.right.rotation.y = a;
+  }
+  stepMovers(dt);
+  hideSniperPops();
+  if (run.done) { tickGhost(dt); paintSniperHud(); return; }
+  const p = deps.player();
+  if (p && deps.weapon() !== run.weapon) armSniperGun();
+  if (p && PIT.infiniteReserve && deps.reserveCap) {
+    const cap = deps.reserveCap(run.weapon);
+    if (cap > 0 && (p.reserve[run.weapon] | 0) < cap) p.reserve[run.weapon] = cap;
+  }
+  if (run.gap) {
+    run.gapLeft -= dt;
+    const n = Math.max(1, Math.ceil(run.gapLeft));
+    if (n !== run.gapShown) { run.gapShown = n; banner(String(n), false, 0.9); }
+    if (run.gapLeft <= 0) endSniperGap();
+  } else if (run.started) {
+    const spec = sniperRoundSpec();
+    const room = spec.limit - (run.clock - run.roundT0);
+    const step = Math.min(dt, Math.max(0, room));
+    run.clock += step;
+    if (room <= dt + 1e-4) closeSniperRound();
+  }
+  if (run && run.started && !run.done) captureSample(false);
+  tickGhost(dt);
+  tickBalls();
+  paintSniperHud();
+}
+
 export function tickCourse(dt) {
   if (!run || !deps) return;
+  if (PIT.map === 'sniper') return tickSniper(dt);
   lineAt += dt;
   tickBonusTarget(dt);
   if (PIT.map !== 'granja') tickNatal(lineAt);
@@ -1518,10 +1871,45 @@ function mountFarm() {
   root.add(posts, hay, banner);
 }
 
+function beginSniper() {
+  root = new THREE.Group();
+  root.name = 'sniper';
+  deps.scene.add(root);
+  boards = pitTargets().map((t) => makeBoard(t, t.y || 0));
+  for (const b of boards) {
+    if (b.round !== 1) { b.phase = 'down'; b.grp.visible = false; }
+    pose(b);
+  }
+  placeCoach();
+  mountSniperSet();
+  run = {
+    clock: 0, moverT: 0, started: false, done: false, opened: false, events: [], pops: new Set(), said: new Set(),
+    result: null, samples: [], ghostMiss: '', sniperRound: 1, roundT0: 0, gap: false, gapLeft: 0, closing: false,
+    weapon: PIT.pistol, lastEvent: '',
+  };
+  gen++;
+  lineAt = 0;
+  mountBoard();
+  loadBoard(gen);
+  deps.armPistol();
+  deps.sfx.oink();
+  document.body.classList.add('pit-on');
+  const p = deps.player();
+  if (p) {
+    p.nades = 0; p.smokeNades = 0; p.stunNades = 0; p.flashNades = 0;
+    p.yaw = PIT.spawnYaw; p.pitch = PIT.spawnPitch == null ? -0.04 : PIT.spawnPitch;
+  }
+  hideBanner();
+  const over = $('pitOver'); if (over) over.classList.add('hidden');
+  paintTalk(true);
+  paintHud();
+}
+
 export function beginCourse(next) {
   clearCourse();
   deps = next;
   useCourse(next && next.map);
+  if (next && next.map === 'sniper') return beginSniper();
   bindCourseBonus({
     shared: courseMod === granjaMod ? granjaBonus : pitBonus,
     weapon: () => courseMod.PIT.pistol,
@@ -1585,6 +1973,7 @@ export function clearCourse() {
   }
   zeds = [];
   run = null;
+  gate = null;
   coach = null;
   natal = null;
   clearBonusTarget();
@@ -1609,7 +1998,7 @@ export function restartCourse() {
   p.pos.set(x, y, z);
   p.vel.set(0, 0, 0);
   p.yaw = PIT.spawnYaw;
-  p.pitch = -0.5;
+  p.pitch = PIT.spawnPitch == null ? -0.5 : PIT.spawnPitch;
   p.alive = true;
   p.hp = p.hpCap > 100 ? p.hpCap : 100;
   deps.lock();
@@ -1632,7 +2021,7 @@ export function courseSnap() {
     missed: view ? view.missed : [],
     civs: view ? view.civs : 0,
     pops: run ? [...run.pops] : [],
-    targets: boards.map((b) => ({ id: b.id, kind: b.kind, name: b.name, x: b.x, z: b.z, y: b.groupY != null ? b.groupY : (b.y || 0), phase: b.phase, face: b.face || -1, scale: b.scale || 1, mover: !!b.move, zombie: false })).concat(zeds.map((z) => ({ id: z.id, kind: z.kind, name: z.name, x: z.x, z: z.z, y: z.y || 0, phase: z.phase === 'run' ? 'up' : z.phase === 'dead' ? 'dead' : 'down', face: z.face || '-x', scale: 1, mover: false, zombie: true, shown: !!(z.model && z.model.group.visible) }))),
+    targets: boards.map((b) => ({ id: b.id, kind: b.kind, name: b.name, round: b.round || 0, x: b.x, z: b.z, y: b.groupY != null ? b.groupY : (b.y || 0), phase: b.phase, face: b.face || -1, scale: b.scale || 1, mover: !!b.move, zombie: false })).concat(zeds.map((z) => ({ id: z.id, kind: z.kind, name: z.name, x: z.x, z: z.z, y: z.y || 0, phase: z.phase === 'run' ? 'up' : z.phase === 'dead' ? 'dead' : 'down', face: z.face || '-x', scale: 1, mover: false, zombie: true, shown: !!(z.model && z.model.group.visible) }))),
     card: $('pitOver') ? !$('pitOver').classList.contains('hidden') : false,
     coach: !!coach,
     bonus: bonusSnap(),
@@ -1651,7 +2040,14 @@ export function courseSnap() {
       hud: $('pitGhostHud') ? $('pitGhostHud').textContent : '',
     } : { on: false, hud: $('pitGhostHud') ? $('pitGhostHud').textContent : '', miss: run ? run.ghostMiss : '' },
     events: run && run.events ? run.events.length : 0,
+    weapon: run && run.weapon != null ? run.weapon : PIT.pistol,
+    round: run && run.sniperRound || 0,
+    roundT0: run ? (run.roundT0 || 0) : 0,
+    gap: !!(run && run.gap),
+    lastEvent: run && run.lastEvent || '',
+    reject: run && run.reject || '',
     balls: board ? board.balls.map((b) => ({ id: b.id, kind: b.kind, on: !!b.on, nick: b.nick, best: b.best, place: b.place, x: +b.x.toFixed(3), y: +b.y.toFixed(3), z: +b.z.toFixed(3) })) : [],
+    board: board ? { x: +board.group.position.x.toFixed(2), y: +board.group.position.y.toFixed(2), z: +board.group.position.z.toFixed(2), yaw: +board.group.rotation.y.toFixed(2) } : null,
   };
 }
 

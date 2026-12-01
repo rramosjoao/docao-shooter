@@ -2,6 +2,7 @@
 // Sem mapa no pedido, vale a Pocilga — o cliente antigo não manda o campo.
 import { rankedRun as pitRanked, formatPit, scriptRun as pitScript } from '../../shared/pocilga.js';
 import { rankedRun as granjaRanked } from '../../shared/granja.js';
+import { rankedRun as sniperRanked, bonusLine as sniperBonusLine } from '../../shared/sniper-course.js';
 import { bonusLine as pitBonusLine } from '../../shared/pocilga-bonus.js';
 import { bonusLine as granjaBonusLine } from '../../shared/granja-bonus.js';
 import { GHOST_TOP, base64ToBytes, bytesToBase64, encodeGhost, scriptGhost, validateGhost } from '../../shared/ghost.js';
@@ -9,6 +10,7 @@ import { GHOST_TOP, base64ToBytes, bytesToBase64, encodeGhost, scriptGhost, vali
 export const PIT_MAPS = {
   pocilga: { rankedRun: pitRanked, bonusLine: pitBonusLine },
   granja: { rankedRun: granjaRanked, bonusLine: granjaBonusLine },
+  sniper: { rankedRun: sniperRanked, bonusLine: sniperBonusLine },
 };
 
 export function normalizeMap(map) {

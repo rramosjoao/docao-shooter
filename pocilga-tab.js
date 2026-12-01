@@ -2,15 +2,16 @@
 import { getAccount, getToken, loadPitRank } from './account.js';
 import { createRankCache, renderPitRank, PIT_TAB_CACHE_MS } from './pocilga-rank.js';
 import { GRANJA_TITLE } from './shared/granja.js';
+import { courseTitle } from './shared/sniper-course.js?v=sniper-course';
 
 const caches = new Map();
 function cacheFor(map) {
-  const id = map === 'granja' ? 'granja' : 'pocilga';
+  const id = map === 'sniper' || map === 'granja' ? map : 'pocilga';
   if (!caches.has(id)) caches.set(id, createRankCache({ load: () => loadPitRank(10, id), ttl: PIT_TAB_CACHE_MS }));
   return caches.get(id);
 }
 export function clearPitRankCache() { caches.clear(); }
-const titleOf = (map) => map === 'granja' ? GRANJA_TITLE : 'Pistoleiro da Pocilga';
+const titleOf = (map) => map === 'sniper' ? courseTitle() : map === 'granja' ? GRANJA_TITLE : 'Pistoleiro da Pocilga';
 
 export function pitRankLogged() {
   const a = getAccount();

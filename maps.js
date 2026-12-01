@@ -1,6 +1,7 @@
 import { addHotmilkNoite } from './maps-hotmilk-noite.js';
 import { PIT, pitPieces } from './shared/pocilga.js';
 import { GRANJA, granjaPieces } from './shared/granja.js';
+import { SNIPER, sniperPieces, courseTitle, CAPATAZ_TITLE } from './shared/sniper-course.js';
 import { morroLeitao } from './favela-map.js';
 import { breezeStandoff } from './breeze-data.js';
 import { dust2 } from './dust2-data.js';
@@ -1657,6 +1658,34 @@ addHotmilkNoite(MAPS, { B, R, building, fin, slab, crate });
     spawns: [[GRANJA.spawn[0], GRANJA.spawn[1]]],
     pickups: [],
     showcase: [-100, 0, 0], view: [-100, 1.7, 0, GRANJA.spawnYaw, 0],
+  });
+}
+
+// ---------- Capataz da Granja: bancada. O id é sniper; o nome visível é Granja. ----------
+{
+  const TONE = {
+    barn: '#8d2a22', wood: '#8d6240', brick: '#8a4a3c', fence: '#6a5648',
+    roof: '#5c2e24', ramp: '#b5793e',
+  };
+  const boxes = sniperPieces().map((p) => ({
+    b: p.b,
+    c: p.floor ? (p.tone === 'roof' ? TONE.roof : '#c4a574') : (TONE[p.tone] || TONE.wood),
+    ramp: p.ramp,
+    door: p.door || undefined,
+  }));
+  MAPS.push({
+    id: SNIPER.map, name: SNIPER.label, course: true,
+    desc: `${courseTitle()}: bancada com três rounds. ${CAPATAZ_TITLE}, Carabina, Torresmo e Canhão.`,
+    size: [40, 100], wallH: 5.2, wallColor: ['#6a4a32', '#5a3e2a'],
+    palette: DAY({
+      sky: '#9fd0ea', fog: ['#d7e4c4', 28, 160],
+      hemi: ['#fff2d0', '#6a8f4a', 0.9], sun: ['#ffe0a8', 1.2],
+      ground: '#8f7848', tiles: ['#b59a68', '#7d6844', 16, 6],
+    }),
+    ...fin(boxes), props: [],
+    spawns: [[SNIPER.spawn[0], SNIPER.spawn[1]]],
+    pickups: [],
+    showcase: [0, 0, 2.6], view: [0, 1.6, 2.6, SNIPER.spawnYaw, SNIPER.spawnPitch],
   });
 }
 

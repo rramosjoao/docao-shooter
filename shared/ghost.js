@@ -6,6 +6,7 @@
 import { SPEED } from './rules.js';
 import { PIT as POCILGA } from './pocilga.js';
 import { GRANJA } from './granja.js';
+import { SNIPER } from './sniper-course.js';
 
 export const GHOST_TOP = 10;
 export const GHOST_DT = 0.05;
@@ -22,8 +23,8 @@ const RATE_MAX = 40;
 const GAP_MAX = 1;
 const SLACK_M = 0.25;
 
-const PATHS = { pocilga: POCILGA.path, granja: GRANJA.path };
-const SPRINT = { pocilga: POCILGA.sprint || 1, granja: GRANJA.sprint || 1 };
+const PATHS = { pocilga: POCILGA.path, granja: GRANJA.path, sniper: SNIPER.path };
+const SPRINT = { pocilga: POCILGA.sprint || 1, granja: GRANJA.sprint || 1, sniper: SNIPER.sprint || 1 };
 
 function boundsOf(path) {
   let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity, minY = 0, maxY = 0;
@@ -42,6 +43,7 @@ function boundsOf(path) {
 export const MAP_BOUNDS = {
   pocilga: boundsOf(PATHS.pocilga),
   granja: boundsOf(PATHS.granja),
+  sniper: boundsOf(PATHS.sniper),
 };
 
 export function coursePath(map) {
