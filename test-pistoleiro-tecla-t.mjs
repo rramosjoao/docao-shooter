@@ -6,7 +6,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { extname, join, normalize } from 'node:path';
 import { webkit } from 'playwright';
 import { PIT, FINISH_LINE } from './shared/pocilga.js';
-import { GRANJA } from './shared/granja.js';
+import { SNIPER } from './shared/sniper-course.js';
 import { handleAccountRoute } from './server/src/auth.js';
 
 const ROOT = new URL('.', import.meta.url).pathname;
@@ -343,13 +343,13 @@ await page.keyboard.press('Escape');
 await page.waitForTimeout(250);
 await page.click('#quitBtn');
 await page.waitForFunction(() => window.__docao.state === 'menu', null, { timeout: 8000 });
-await page.click('#pitMaps button[data-pit-map=granja]');
+await page.click('#pitMaps button[data-pit-map=sniper]');
 await page.waitForTimeout(300);
 const granjaMenu = await page.locator('#pitBlurb').innerText();
-ok(/Carabina/.test(granjaMenu) && /T recomeça/.test(granjaMenu), 'o menu da Granja também cita T');
+ok(/Capataz/.test(granjaMenu) && /T recomeça/.test(granjaMenu), 'o menu da Granja do Capataz também cita T');
 await page.click('#playBtn');
-await page.waitForFunction(() => window.__docao && window.__docao.state === 'playing' && window.__docao.mapId === 'granja' && window.__docao.pit.on, null, { timeout: 20000 });
-await go(-90, 0.05, 0, -Math.PI / 2);
+await page.waitForFunction(() => window.__docao && window.__docao.state === 'playing' && window.__docao.mapId === 'sniper' && window.__docao.pit.on, null, { timeout: 20000 });
+await go(0.6, 0.05, 3.4, 0);
 await page.waitForTimeout(200);
 await pressT();
 await page.waitForTimeout(400);
@@ -358,11 +358,11 @@ const farm = await page.evaluate((spawn) => {
   const pit = window.__docao.pit;
   return {
     x: p.pos.x, z: p.pos.z, w: p.weapon, started: pit.started,
-    up: pit.targets.filter((t) => t.kind === 'enemy').every((t) => t.phase === 'up'),
+    up: pit.targets.filter((t) => t.round === 1).every((t) => t.phase === 'up'),
     dist: Math.hypot(p.pos.x - spawn[0], p.pos.z - spawn[1]),
   };
-}, GRANJA.spawn);
-ok(!farm.started && farm.w === 6 && farm.dist < 0.6 && !farm.up, `T na Granja volta pra largada de Carabina (${JSON.stringify(farm)})`);
+}, SNIPER.spawn);
+ok(!farm.started && farm.w === 6 && farm.dist < 0.6 && farm.up, `T na bancada do Capataz volta pra Carabina (${JSON.stringify(farm)})`);
 
 await page.keyboard.press('Escape');
 await page.waitForTimeout(250);

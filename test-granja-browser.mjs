@@ -93,14 +93,15 @@ await page.addInitScript(() => { localStorage.setItem('docao.name', 'Joao'); loc
 await page.goto(SITE, { waitUntil: 'load', timeout: 60000 });
 await page.waitForSelector('#modeSel', { timeout: 20000 });
 await page.selectOption('#modeSel', 'pocilga');
-await page.click('#pitMaps button[data-pit-map=granja]');
+await page.click('#pitMaps button[data-pit-map=sniper]');
 await page.waitForTimeout(400);
 const menu = await page.evaluate(() => ({
   opt: document.querySelector('#modeSel option:checked')?.textContent || '',
   note: document.getElementById('pitBlurb')?.innerText || '',
   on: document.querySelector('#pitMaps button.on')?.dataset.pitMap || '',
 }));
-ok(menu.opt.trim() === 'Pistoleiro' && menu.on === 'granja' && /Carabina/.test(menu.note), `menu na Granja (${menu.opt} / ${menu.on})`);
+const label = await page.locator('#pitMaps button.on').innerText();
+ok(menu.opt.trim() === 'Pistoleiro' && menu.on === 'sniper' && label.trim() === 'Granja' && /Capataz/.test(menu.note), `menu da Granja é o Capataz (${menu.opt} / ${menu.on} / ${label.trim()})`);
 await page.click('#playBtn');
 await page.waitForFunction(() => window.__docao && window.__docao.state === 'playing' && window.__docao.pit && window.__docao.pit.on, null, { timeout: 20000 });
 const boot = await page.evaluate(() => ({
@@ -110,7 +111,12 @@ const boot = await page.evaluate(() => ({
   enemies: window.__docao.pit.targets.filter((t) => t.kind === 'enemy').length,
   coach: window.__docao.pit.coach,
 }));
-ok(boot.map === 'granja' && boot.w === 6 && boot.enemies === 30 && boot.n === 32 && boot.coach, `Carabina e 30 placas (${JSON.stringify(boot)})`);
+ok(boot.map === 'sniper' && boot.w === 6 && boot.enemies !== 30 && boot.coach, `a Granja do menu abre a bancada, não o percurso antigo (${JSON.stringify(boot)})`);
+console.log(fails.length ? `FALHOU ${fails.length}` : 'TUDO OK');
+await browser.close();
+await new Promise((r) => api.close(r));
+await new Promise((r) => site.close(r));
+process.exit(fails.length ? 1 : 0);
 
 const shots = [
   ['granja-largada', -100, 0.05, 0, -Math.PI / 2],
