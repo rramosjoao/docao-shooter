@@ -73,7 +73,7 @@ export async function refreshStats() {
   if (DEV_LOCAL) { emit(); return { account, items: getItems() }; }
   if (!token) return null; const r = await api('/api/me', { auth: true });
   if (r.status === 401) { dropSession(); return null; }
-  if (r.ok) { account = r.data.account; stats = r.data.stats; elo = r.data.elo || null; items = r.data.items || []; earn = r.data.earn || earn; chal = r.data.chal || null; chalAt = Date.now(); if (r.data.promo) promoInfo = r.data.promo; emit(); if (r.data.promoGrant && r.data.promoGrant.granted) promoSubs.forEach((f) => { try { f(r.data.promoGrant); } catch (e) { console.error(e); } }); } return r.ok ? r.data : null;
+  if (r.ok) { account = r.data.account; stats = r.data.stats; elo = r.data.elo || null; items = r.data.items || []; earn = r.data.earn || earn; chal = r.data.chal || null; chalAt = Date.now(); if (r.data.promo) promoInfo = r.data.promo; emit(); const gifts = []; if (r.data.apologyGrant && r.data.apologyGrant.granted) gifts.push(r.data.apologyGrant); if (r.data.promoGrant && r.data.promoGrant.granted) gifts.push(r.data.promoGrant); gifts.forEach((g) => promoSubs.forEach((f) => { try { f(g); } catch (e) { console.error(e); } })); } return r.ok ? r.data : null;
 }
 export const loadMe = refreshStats; // no começo: confere o token guardado (se vencer, volta a convidado)
 let skinTimer = 0, skinWant = '';
@@ -175,10 +175,18 @@ export async function loadPitRank(limit = 10, map) {
   const r = await api(`/api/pocilga/rank?limit=${n}${q}`, { auth: !!token });
   return r.ok ? r.data : null;
 }
-export async function submitPit(events, map) {
+export async function loadPitGhost(map, id) {
+  const q = new URLSearchParams();
+  if (map) q.set('map', map);
+  if (id) q.set('id', id);
+  const r = await api(`/api/pocilga/ghost?${q}`);
+  return r.ok ? r.data : null;
+}
+export async function submitPit(events, map, ghost) {
   if (!token || !account) return { ok: false, guest: true };
   const body = { events };
   if (map) body.map = map;
+  if (typeof ghost === 'string' && ghost) body.ghost = ghost;
   const r = await api('/api/pocilga/run', { method: 'POST', body, auth: true });
   if (r.status === 401) return { ok: false, error: 'Sessão expirada. Entre de novo.' };
   return { ok: r.ok, status: r.status, ...(r.data || {}) };

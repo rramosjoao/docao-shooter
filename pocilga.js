@@ -29,8 +29,15 @@ const fillPops = (...a) => courseMod.fillPops(...a);
 const zombiesAwake = (...a) => courseMod.zombiesAwake(...a);
 const bonusLine = (zone) => (courseMod === granjaMod ? granjaBonus.bonusLine(zone) : pitBonusLine(zone));
 const BOARD = new Proxy(pitMod.BOARD, { get: (_t, k) => courseMod.BOARD[k] });
-import { loadPitRank, submitPit, getAccount, getToken } from './account.js';
+import { loadPitRank, loadPitGhost, submitPit, getAccount, getToken } from './account.js?v=fantasma-merge';
 import { formatRankClock, GUEST_RANK_NOTE, rankRejectNote } from './pocilga-rank.js';
+import { createGhost, poseGhost, disposeGhost } from './ghost-view.js?v=fantasma-silhueta';
+import {
+  GHOST_DT, GHOST_TOP, GHOST_MAX_BYTES, coursePath, decodeGhost, encodeGhost, sampleAt, stampArcs,
+  liveDelta, projectPath, validateSamples, shouldUploadTop, formatDelta, formatGhostTime,
+  bytesToBase64, base64ToBytes,
+} from './shared/ghost.js?v=fantasma-merge';
+import { clearPitRankCache } from './pocilga-tab.js?v=fantasma-merge';
 
 const LOCAL_KEY = 'docao.pocilga.best';
 const LINES = [
@@ -46,6 +53,7 @@ const ease = (t) => { const k = Math.max(0, Math.min(1, t)); return k * k * (3 -
 let deps = null, root = null, boards = [], zeds = [], run = null, coach = null, natal = null, bits = null, arrival = null;
 let bannerUntil = 0, bannerText = '', warned = false, gen = 0, lineAt = 0;
 let shout = '', shoutUntil = 0;
+let ghost = null;
 
 function $(id) { return document.getElementById(id); }
 function bestKey() { return PIT.localKey || LOCAL_KEY; }
@@ -58,6 +66,66 @@ function writeBest(result) {
   if (prev && !(result.final < prev.final)) return prev;
   const row = { final: result.final, raw: result.raw, penalty: result.penalty, civs: result.civs, stars: result.stars, at: Date.now() };
   try { localStorage.setItem(bestKey(), JSON.stringify(row)); } catch (e) { /* sem storage */ }
+  return row;
+}
+const ghostPbKey = (map) => `docao.ghost.pb.${map || 'pocilga'}`;
+const ghostPickKey = (map) => `docao.ghost.pick.${map || 'pocilga'}`;
+const ghostBinKey = (map, id) => `docao.ghost.bin.${map}.${id}`;
+const ghostMem = new Map();
+function readPick(map) {
+  try {
+    const o = JSON.parse(localStorage.getItem(ghostPickKey(map)) || 'null');
+    return o && (o.kind === 'rank' || o.kind === 'pb' || o.kind === 'off') ? o : null;
+  } catch (e) { return null; }
+}
+function writePick(map, pick) {
+  try { localStorage.setItem(ghostPickKey(map), JSON.stringify(pick)); } catch (e) { /* sem storage */ }
+}
+function readBin(map, id) {
+  if (ghostMem.has(`${map}:${id}`)) return ghostMem.get(`${map}:${id}`);
+  try {
+    const o = JSON.parse(localStorage.getItem(ghostBinKey(map, id)) || 'null');
+    if (o && typeof o.ghost === 'string') { ghostMem.set(`${map}:${id}`, o); return o; }
+  } catch (e) { /* sem storage */ }
+  return null;
+}
+function writeBin(map, id, row) {
+  ghostMem.set(`${map}:${id}`, row);
+  try { localStorage.setItem(ghostBinKey(map, id), JSON.stringify(row)); } catch (e) { /* sem storage */ }
+}
+function localNick() {
+  const acc = getAccount();
+  if (acc && acc.nick && !acc.dev) return acc.nick;
+  try { return localStorage.getItem('docao.name') || 'você'; } catch (e) { return 'você'; }
+}
+function readLocalGhost(map) {
+  try {
+    const o = JSON.parse(localStorage.getItem(ghostPbKey(map)) || 'null');
+    return o && typeof o.ghost === 'string' && o.best >= 0 ? o : null;
+  } catch (e) { return null; }
+}
+function storeJson(key, json) {
+  const write = () => localStorage.setItem(key, json);
+  try { write(); return true; }
+  catch (e) {
+    try {
+      const drop = [];
+      for (let i = 0; i < localStorage.length; i++) {
+        const k = localStorage.key(i);
+        if (k && k.startsWith('docao.ghost.bin.')) drop.push(k);
+      }
+      drop.forEach((k) => localStorage.removeItem(k));
+      write();
+      return true;
+    } catch (e2) { return false; }
+  }
+}
+async function saveLocalGhost(map, samples, meta) {
+  if (!samples || samples.length < 2) return null;
+  const bytes = await encodeGhost(samples);
+  if (!bytes || bytes.length > GHOST_MAX_BYTES) return null;
+  const row = { nick: meta.nick || localNick(), best: meta.best, raw: meta.raw, ghost: bytesToBase64(bytes), bytes: bytes.length };
+  if (!storeJson(ghostPbKey(map), JSON.stringify(row))) return null;
   return row;
 }
 const talkLines = () => (PIT.lines && PIT.lines.length ? PIT.lines : LINES);
@@ -772,6 +840,19 @@ function paintHud() {
       stars.innerHTML = [0, 1, 2].map((i) => `<i class="${i < n ? 'on' : 'off'}">★</i>`).join('');
     }
   }
+  const gh = $('pitGhostHud');
+  if (gh) {
+    if (ghost && ghost.best != null && run.started) {
+      const d = ghost.delta;
+      const cls = d == null ? '' : d > 0.049 ? 'behind' : d < -0.049 ? 'ahead' : '';
+      const delta = d == null ? '' : ` <b class="${cls}">${formatDelta(d)}</b>`;
+      gh.classList.remove('hidden');
+      gh.innerHTML = `Ghost: ${esc(ghost.nick)} ${formatGhostTime(ghost.best)}${delta}`;
+    } else if (run.ghostMiss) {
+      gh.classList.remove('hidden');
+      gh.textContent = run.ghostMiss;
+    } else gh.classList.add('hidden');
+  }
   if (lb) lb.innerHTML = `<div class="lbh"><span>${PIT.title}</span><span>relógio</span></div><div class="row me"><span>1</span><span class="dot" style="background:#e07a6a"></span><span class="n">você</span><span class="k">${timer.textContent}</span></div>`;
   const ban = $('pitBanner');
   if (ban && performance.now() > bannerUntil) { ban.classList.add('hidden'); bannerText = ''; }
@@ -801,6 +882,12 @@ function paintCard(result, extra) {
   }
   const rows = (remote && remote.rows) || (extra && extra.rank && extra.rank.rows) || [];
   const me = (remote && remote.me) || (extra && extra.rank && extra.rank.me);
+  let ghostLine = '';
+  if (ghost && ghost.best != null && result.finished && result.final != null) {
+    const d = result.final - ghost.best;
+    const cls = d > 0.049 ? 'behind' : d < -0.049 ? 'ahead' : '';
+    ghostLine = `<p class="pit-split pit-ghost-delta">Contra o fantasma de ${esc(ghost.nick)}: <b class="${cls}">${formatDelta(d)} s</b></p>`;
+  }
   const enemies = pitEnemiesCount();
   const hitE = result.down ? result.down.length : 0;
   card.innerHTML = `
@@ -813,7 +900,8 @@ function paintCard(result, extra) {
     <p class="pit-split">Tempo ${formatPit(result.raw)} · penalidade +${(result.penalty || 0).toFixed(2)} s</p>
     <p class="pit-split">Alvo: <span style="color:${result.bonusZone === 'center' ? '#7CFF6B' : result.bonusZone === 'ring' ? '#ff4b4b' : 'inherit'}">${bonusLine(result.bonusZone)}</span>${PIT.map === 'granja' ? ` · quickscope ${result.qs ? result.qs.toFixed(2) + ' s' : '—'}` : ''}</p>
     <p class="pit-sug">${result.finished ? `Sugestão do Docão: <b>${esc(sug.label)}</b> · ${esc(sug.hint)}` : 'A chegada não abriu.'}</p>
-    <p class="pit-best">Seu melhor ${logged && me ? 'na conta' : 'neste navegador'}: <b>${best ? formatRankClock(best.final) + ' ' + starsTxt(best.stars) : '—'}</b>${me ? ` · ranking ${me.place}º (${esc(formatRankClock(me.best))})` : ''}</p>
+    <p class="pit-best">Seu melhor ${logged && me ? 'na conta' : 'neste navegador'}: <b>${logged && me ? formatRankClock(me.best) + ' ' + starsTxt(me.stars) : (best ? formatRankClock(best.final) + ' ' + starsTxt(best.stars) : '—')}</b>${me ? ` · ranking ${me.place}º` : ''}</p>
+    ${ghostLine}
     <h3>Mais rápidos</h3>
     ${rankRows(rows, me && me.nick)}
     <p class="pit-note">${note}</p>
@@ -836,16 +924,33 @@ async function closeRun() {
   run.done = true;
   run.result = inspectRun(run.events);
   writeBest(run.result);
+  const samples = run.samples ? run.samples.slice() : null;
+  const map = PIT.map;
+  const prevGhost = readLocalGhost(map);
+  const finished = !!(run.result && run.result.finished && run.result.final >= 0);
+  const betterGhost = !prevGhost || !(prevGhost.best >= 0) || run.result.final < prevGhost.best - 1e-9;
+  if (finished && samples && betterGhost) {
+    await saveLocalGhost(map, samples, { nick: localNick(), best: run.result.final, raw: run.result.raw }).catch(() => null);
+  }
   shout = 'ISSO, PORQUINHO!';
   shoutUntil = performance.now() + 3200;
   if (coach && coach.model) setPose(coach.model, 'wave');
   burstConfetti();
   deps.sfx.fanfare();
   showResult(run.result, { remote: null, rank: null });
-  const [remote, rank] = await Promise.all([
-    submitPit(run.events, PIT.map).catch(() => ({ ok: false, error: 'Sem conexão com o ranking' })),
-    loadPitRank(10, PIT.map).catch(() => null),
-  ]);
+  let ghostB64 = null;
+  if (samples && run.result.finished && shouldUploadTop(run.result.final, knownRows, knownMe ? knownMe.best : null)) {
+    try {
+      const bytes = await encodeGhost(samples);
+      if (bytes && bytes.length <= GHOST_MAX_BYTES) ghostB64 = bytesToBase64(bytes);
+    } catch (e) { /* a corrida segue sem gravação */ }
+  }
+  // Primeiro grava o tempo; só depois busca o ranking. Em paralelo, o GET via o recorde antigo e o Tab cacheia isso.
+  const remote = await submitPit(run.events, map, ghostB64).catch(() => ({ ok: false, error: 'Sem conexão com o ranking' }));
+  clearPitRankCache();
+  const rank = (remote && remote.rows) ? null : await loadPitRank(GHOST_TOP, map).catch(() => null);
+  const freshRows = (remote && remote.rows) || (rank && rank.rows);
+  if (freshRows) { knownRows = freshRows; knownMe = (remote && remote.me) || (rank && rank.me) || knownMe; }
   if (mine !== gen || !run || !run.done || !cardOpen()) return;
   showResult(run.result, { remote, rank });
 }
@@ -907,6 +1012,385 @@ function stepMovers(dt) {
   }
 }
 
+function pushSample(t, p) {
+  if (!run.samples) run.samples = [];
+  if (run.samples.length >= 8000) return;
+  const last = run.samples[run.samples.length - 1];
+  if (last && t < last.t) t = last.t;
+  if (last && Math.abs(t - last.t) < 0.008) {
+    if (run.shot) last.shot = 1;
+    if (run.reload || (deps.reloading && deps.reloading())) last.reload = 1;
+    run.shot = false;
+    run.reload = false;
+    return;
+  }
+  run.samples.push({
+    t: Math.round(t * 1000) / 1000,
+    x: p.pos.x, y: p.pos.y, z: p.pos.z,
+    yaw: p.yaw || 0, pitch: p.pitch || 0,
+    shot: run.shot ? 1 : 0,
+    reload: (run.reload || (deps.reloading && deps.reloading())) ? 1 : 0,
+    weapon: deps.weapon() | 0,
+  });
+  run.shot = false;
+  run.reload = false;
+}
+function captureSample(force) {
+  if (!run || !run.started || run.done || !deps) return;
+  const p = deps.player();
+  if (!p) return;
+  if (run.nextSample == null) run.nextSample = GHOST_DT;
+  if (force) { pushSample(run.clock, p); return; }
+  if (run.clock + 1e-6 < run.nextSample) return;
+  pushSample(run.clock, p);
+  while (run.nextSample <= run.clock + 1e-6) run.nextSample += GHOST_DT;
+}
+export function pitMarkShot() { if (run && run.started && !run.done) run.shot = true; }
+export function pitMarkReload() { if (run && run.started && !run.done) run.reload = true; }
+
+function dropGhost() {
+  if (!ghost) return;
+  disposeGhost(ghost.view);
+  ghost = null;
+}
+async function mountGhost(row, mine) {
+  if (!row || typeof row.ghost !== 'string' || !deps) return;
+  const bytes = base64ToBytes(row.ghost);
+  const samples = bytes ? await decodeGhost(bytes) : null;
+  if (mine !== gen || !run || !deps || !samples) return;
+  const check = validateSamples(samples, { map: PIT.map, seconds: samples[samples.length - 1].t });
+  if (!check.ok) return;
+  dropGhost();
+  const view = createGhost(root || deps.scene, PIT.pistol | 0);
+  ghost = {
+    view,
+    samples: stampArcs(samples, coursePath(PIT.map) || []),
+    nick: row.nick || '—',
+    best: row.best,
+    hint: 0,
+    delta: null,
+    miss: '',
+  };
+}
+const BOARD_MAPS = new Set(['pocilga']);
+const BALL_R = 0.09;
+let knownRows = [];
+let knownMe = null;
+let board = null;
+
+function raySphere(ox, oy, oz, dx, dy, dz, c, r) {
+  const lx = ox - c.x, ly = oy - c.y, lz = oz - c.z;
+  const b = lx * dx + ly * dy + lz * dz;
+  const disc = b * b - (lx * lx + ly * ly + lz * lz - r * r);
+  if (disc < 0) return null;
+  const t = -b - Math.sqrt(disc);
+  return t >= 0 && t < 40 ? t : null;
+}
+function localLabel() {
+  const n = localNick();
+  if (!n || n.toLowerCase() === 'você' || n.toLowerCase() === 'voce') return 'Você';
+  return n;
+}
+function localBoardNick() {
+  const label = localLabel();
+  return label === 'Você' ? 'Você' : `${label} · você`;
+}
+function sameNick(a, b) {
+  return String(a || '').trim().toLowerCase() === String(b || '').trim().toLowerCase();
+}
+const FACE_W = 1.42, FACE_H = 2.72, CANVAS_W = 1280, CANVAS_H = 2480;
+function mergeBoard(rows, pb) {
+  const server = (Array.isArray(rows) ? rows : []).filter((r) => r && r.best >= 0);
+  const top = server.slice(0, GHOST_TOP).map((r) => ({ ...r, local: false }));
+  const label = localLabel();
+  const logged = !!(getToken() && getAccount() && !getAccount().dev);
+  const duplicated = logged && top.some((r) => sameNick(r.nick, label) || sameNick(r.nick, localNick()));
+  const lines = top.slice();
+  if (pb && pb.best >= 0 && typeof pb.ghost === 'string' && !duplicated) {
+    const place = 1 + server.filter((r) => r.best < pb.best - 1e-9).length;
+    const local = { place, nick: localBoardNick(), best: pb.best, local: true, kind: 'pb', ghostId: null };
+    const at = Math.min(Math.max(place - 1, 0), lines.length);
+    lines.splice(at, 0, local);
+  }
+  const n = Math.max(lines.length, 1);
+  const topY = 620;
+  const botY = CANVAS_H - 150;
+  const step = n <= 1 ? 0 : (botY - topY) / Math.max(n - 1, 1);
+  return lines.map((r, i) => ({
+    ...r,
+    place: i + 1,
+    y: topY + i * step,
+  }));
+}
+function paintBoard(rows, pb, note) {
+  if (!board) return;
+  const c = board.ctx, w = board.canvas.width, h = board.canvas.height;
+  c.clearRect(0, 0, w, h);
+  c.fillStyle = '#c4924a';
+  c.fillRect(0, 0, w, h);
+  c.strokeStyle = '#3a2416';
+  c.lineWidth = 28;
+  c.strokeRect(16, 16, w - 32, h - 32);
+  c.fillStyle = '#3a2416';
+  c.font = '800 72px Fredoka, sans-serif';
+  c.textAlign = 'center';
+  c.textBaseline = 'middle';
+  c.font = '800 52px Fredoka, sans-serif';
+  c.fillText('RANKING', w / 2, 150);
+  c.font = '800 78px Fredoka, sans-serif';
+  c.fillText('ATIRE NA BOLINHA', w / 2, 260);
+  c.fillText('PRA LIGAR O FANTASMA', w / 2, 360);
+  c.font = '700 40px Fredoka, sans-serif';
+  c.fillText('Atire na bolinha acesa de novo pra desligar.', w / 2, 450);
+  c.beginPath();
+  c.arc(w / 2 - 270, 540, 22, 0, Math.PI * 2);
+  c.fill();
+  c.font = '700 36px Fredoka, sans-serif';
+  c.textAlign = 'left';
+  c.fillText('ligado', w / 2 - 236, 540);
+  c.beginPath();
+  c.arc(w / 2 + 30, 540, 20, 0, Math.PI * 2);
+  c.lineWidth = 7;
+  c.stroke();
+  c.fillText('desligado', w / 2 + 62, 540);
+  c.textAlign = 'center';
+  c.font = '700 40px Fredoka, sans-serif';
+  c.textAlign = 'left';
+  const lines = mergeBoard(rows, pb);
+  if (!lines.length) {
+    c.textAlign = 'center';
+    c.font = '700 54px Fredoka, sans-serif';
+    c.fillText('Sem recordes ainda', w / 2, h / 2);
+  } else {
+    lines.forEach((r) => {
+      c.fillStyle = r.local ? '#6a3a18' : '#3a2416';
+      c.fillText(`${r.place}. ${r.nick}`, 56, r.y);
+      c.textAlign = 'right';
+      c.fillText(formatRankClock(r.best), w - 230, r.y);
+      c.textAlign = 'left';
+    });
+  }
+  if (note) {
+    c.fillStyle = '#6a3a18';
+    c.font = '700 32px Fredoka, sans-serif';
+    c.textAlign = 'center';
+    c.fillText(note, w / 2, h - 70);
+  }
+  board.tex.needsUpdate = true;
+}
+function rowLocalY(canvasY) {
+  return FACE_H / 2 - (canvasY / CANVAS_H) * FACE_H;
+}
+function setBallOn(ball, on) {
+  ball.on = !!on;
+  if (ball.fill) ball.fill.visible = !!on;
+  if (ball.ring) ball.ring.visible = !on;
+  if (ball.glow) ball.glow.visible = !!on;
+}
+function rememberPick(map, pick) {
+  writePick(map, pick);
+  if (run) {
+    if (!pick || pick.kind === 'off') run.ghostMiss = 'Sem fantasma';
+    else run.ghostMiss = `Fantasma: ${pick.nick} ${formatRankClock(pick.best)} ativo`;
+  }
+}
+async function useRankRow(row, mine) {
+  const map = PIT.map;
+  const cached = readBin(map, row.ghostId);
+  let data = cached;
+  if (!data || !data.ghost) {
+    data = await loadPitGhost(map, row.ghostId).catch(() => null);
+    if (data && data.ghost) writeBin(map, row.ghostId, data);
+  }
+  if (mine !== gen || !run) return;
+  if (!data || !data.ghost) {
+    rememberPick(map, { kind: 'off' });
+    dropGhost();
+    if (board) for (const b of board.balls) setBallOn(b, false);
+    if (run) run.ghostMiss = 'Esse recorde saiu. Sem fantasma.';
+    banner('Esse recorde saiu.', true, 1.6);
+    return;
+  }
+  rememberPick(map, { kind: 'rank', id: row.ghostId, nick: data.nick || row.nick, best: data.best });
+  mountGhost({ nick: data.nick || row.nick, best: data.best, raw: data.best, ghost: data.ghost }, mine);
+}
+function resolvePick(rows, pb, mine) {
+  const map = PIT.map;
+  const pick = readPick(map);
+  const ranked = rows.filter((r) => r.ghostId);
+  if (pick && pick.kind === 'pb' && pb) {
+    rememberPick(map, { kind: 'pb', nick: localBoardNick(), best: pb.best });
+    mountGhost(pb, mine);
+    return;
+  }
+  if (pick && pick.kind === 'rank') {
+    const row = ranked.find((r) => r.ghostId === pick.id);
+    if (row) { useRankRow(row, mine); return; }
+    if (ranked[0]) {
+      banner('O recorde escolhido saiu. Vale o #1.', false, 1.8);
+      useRankRow(ranked[0], mine);
+      return;
+    }
+  }
+  if (pick && pick.kind === 'off') { dropGhost(); if (run) run.ghostMiss = ''; return; }
+  dropGhost();
+}
+function layoutBalls(rows, pb) {
+  if (!board) return;
+  for (const b of board.balls) board.group.remove(b.fill, b.ring, b.glow);
+  board.balls = [];
+  const lines = [];
+  mergeBoard(rows, pb).forEach((r) => {
+    if (r.local) lines.push({ kind: 'pb', id: 'pb', nick: r.nick, best: r.best, place: r.place, row: pb, y: rowLocalY(r.y) });
+    else if (r.ghostId) lines.push({ kind: 'rank', id: r.ghostId, nick: r.nick, best: r.best, place: r.place, row: r, y: rowLocalY(r.y) });
+  });
+  const pick = readPick(PIT.map);
+  lines.forEach((line) => {
+    const spot = { x: 0.58, y: line.y, z: 0.1 };
+    const fill = new THREE.Mesh(
+      new THREE.SphereGeometry(BALL_R, 16, 12),
+      new THREE.MeshBasicMaterial({ color: 0xf2c14d }),
+    );
+    fill.position.set(spot.x, spot.y, spot.z);
+    fill.raycast = () => {};
+    fill.visible = false;
+    const ring = new THREE.Mesh(
+      new THREE.TorusGeometry(BALL_R * 0.82, 0.012, 8, 20),
+      new THREE.MeshBasicMaterial({ color: 0x3a2416 }),
+    );
+    ring.position.copy(fill.position);
+    ring.raycast = () => {};
+    const glow = new THREE.Mesh(
+      new THREE.SphereGeometry(BALL_R * 1.35, 12, 8),
+      new THREE.MeshBasicMaterial({ color: 0xffe08a, transparent: true, opacity: 0.35, depthWrite: false }),
+    );
+    glow.position.copy(fill.position);
+    glow.visible = false;
+    glow.raycast = () => {};
+    board.group.add(fill, ring, glow);
+    const on = (pick && pick.kind === line.kind && (line.kind === 'pb' || pick.id === line.id));
+    const ball = { ...line, fill, ring, mesh: fill, glow, on: false };
+    board.balls.push(ball);
+    setBallOn(ball, on);
+  });
+  board.group.updateMatrixWorld(true);
+  const tmp = new THREE.Vector3();
+  for (const b of board.balls) {
+    b.fill.getWorldPosition(tmp);
+    b.x = tmp.x; b.y = tmp.y; b.z = tmp.z;
+  }
+}
+function mountBoard() {
+  if (!BOARD_MAPS.has(PIT.map) || !root) return;
+  const canvas = document.createElement('canvas');
+  canvas.width = CANVAS_W; canvas.height = CANVAS_H;
+  const tex = new THREE.CanvasTexture(canvas);
+  if ('colorSpace' in tex && THREE.SRGBColorSpace) tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 4;
+  const group = new THREE.Group();
+  group.name = 'quadro-ranking';
+  group.position.set(16.02, 1.36, -16.15);
+  group.rotation.y = -Math.PI / 2;
+  const wood = new THREE.Mesh(
+    new THREE.BoxGeometry(FACE_W + 0.14, FACE_H + 0.14, 0.06),
+    new THREE.MeshLambertMaterial({ color: 0x6a3a18 }),
+  );
+  wood.raycast = () => {};
+  const face = new THREE.Mesh(
+    new THREE.PlaneGeometry(FACE_W, FACE_H),
+    new THREE.MeshBasicMaterial({ map: tex }),
+  );
+  face.position.z = 0.034;
+  face.raycast = () => {};
+  group.add(wood, face);
+  root.add(group);
+  board = { group, canvas, ctx: canvas.getContext('2d'), tex, balls: [] };
+  paintBoard([], null, '');
+}
+async function loadBoard(mine) {
+  if (!BOARD_MAPS.has(PIT.map)) return;
+  const map = PIT.map;
+  const pb = readLocalGhost(map);
+  const data = await loadPitRank(GHOST_TOP, map).catch(() => null);
+  if (mine !== gen || !run || !board) return;
+  knownRows = data && data.rows ? data.rows : [];
+  knownMe = data && data.me ? data.me : null;
+  const note = data ? '' : 'Ranking indisponível';
+  paintBoard(knownRows, pb, note);
+  layoutBalls(knownRows, pb);
+  resolvePick(knownRows, pb, mine);
+}
+export function pitBallShot(ox, oy, oz, dx, dy, dz) {
+  if (!run || run.started || run.done || !board || !BOARD_MAPS.has(PIT.map)) return false;
+  let best = null, bestT = 1e9;
+  for (const b of board.balls) {
+    const t = raySphere(ox, oy, oz, dx, dy, dz, b, BALL_R);
+    if (t != null && t < bestT) { best = b; bestT = t; }
+  }
+  if (!best) return false;
+  const map = PIT.map;
+  const mine = gen;
+  const same = best.on && ((best.kind === 'pb' && readPick(map) && readPick(map).kind === 'pb') || (best.kind === 'rank' && readPick(map) && readPick(map).id === best.id));
+  if (same) {
+    writePick(map, { kind: 'off' });
+    dropGhost();
+    for (const b of board.balls) setBallOn(b, false);
+    if (run) run.ghostMiss = 'Sem fantasma';
+  } else if (best.kind === 'pb') {
+    const pb = readLocalGhost(map);
+    if (!pb) return true;
+    for (const b of board.balls) setBallOn(b, b === best);
+    rememberPick(map, { kind: 'pb', nick: best.nick || localBoardNick(), best: pb.best });
+    mountGhost(pb, mine);
+  } else {
+    for (const b of board.balls) setBallOn(b, b === best);
+    rememberPick(map, { kind: 'rank', id: best.id, nick: best.nick, best: best.best });
+    useRankRow(best.row, mine);
+  }
+  if (deps && deps.sfx && deps.sfx.pickup) deps.sfx.pickup();
+  return true;
+}
+function tickBalls() {
+  if (!board) return;
+  for (const b of board.balls) {
+    const k = b.on ? 1 + Math.sin(lineAt * 5) * 0.08 : 1;
+    b.fill.scale.setScalar(k);
+    b.ring.scale.setScalar(k);
+    b.glow.scale.setScalar(k);
+  }
+}
+export function setGhostVisible(on) {
+  if (!ghost || !ghost.view) return;
+  ghost.forced = !!on;
+  ghost.view.model.group.visible = !!on;
+}
+function tickGhost(dt) {
+  if (!ghost || !ghost.view) return;
+  if (ghost.forced === false) { ghost.view.model.group.visible = false; ghost.view.flash.visible = false; return; }
+  const t = run && run.started ? run.clock : 0;
+  const pose = sampleAt(ghost.samples, t);
+  const body = deps && deps.player && deps.player();
+  const eye = body && body.pos ? { x: body.pos.x, y: body.pos.y + 1.6, z: body.pos.z } : null;
+  poseGhost(ghost.view, pose, dt || 0, eye);
+  if (!run || !run.started || !deps) { ghost.delta = null; return; }
+  const p = deps.player();
+  const path = coursePath(PIT.map);
+  if (!p || !path) return;
+  ghost.hint = projectPath(path, p.pos.x, p.pos.z, ghost.hint);
+  ghost.delta = liveDelta(ghost.samples, ghost.hint, run.clock);
+}
+export async function sealCourseGhost() {
+  if (!run || !run.samples || run.samples.length < 2) return null;
+  const seconds = run.samples[run.samples.length - 1].t;
+  const best = run.result && run.result.final != null ? run.result.final : seconds;
+  const raw = run.result && run.result.raw != null ? run.result.raw : seconds;
+  return saveLocalGhost(PIT.map, run.samples, { nick: localNick(), best, raw });
+}
+export function courseSamples() {
+  if (!run || !run.samples) return [];
+  return run.samples.map((s) => ({ t: s.t, x: s.x, y: s.y, z: s.z, yaw: s.yaw, shot: s.shot, reload: s.reload }));
+}
+
 export function tickCourse(dt) {
   if (!run || !deps) return;
   lineAt += dt;
@@ -923,7 +1407,7 @@ export function tickCourse(dt) {
     }
     pose(b);
   }
-  if (run.done) { paintHud(); return; }
+  if (run.done) { tickGhost(dt); paintHud(); return; }
   const p = deps.player();
   if (!p) return;
   if (deps.weapon() !== PIT.pistol) deps.armPistol();
@@ -940,10 +1424,16 @@ export function tickCourse(dt) {
   if (!run.started && inGate(pos, PIT.gates[0])) {
     run.started = true;
     run.clock = 0;
+    run.samples = [];
+    run.nextSample = GHOST_DT;
+    run.shot = false;
+    run.reload = false;
     pushEvent('start');
+    pushSample(0, p);
     banner('JÁ!', false, 0.7);
   }
   if (run.started) run.clock += dt;
+  captureSample(false);
   if (run.started && deps.scoped && deps.scoped()) {
     if (run.scopeAt == null) run.scopeAt = run.clock;
   } else run.scopeAt = null;
@@ -979,6 +1469,7 @@ export function tickCourse(dt) {
     const view = inspectRun(run.events);
     if (view.missed.length === 0 && view.pops.length === PIT.bays.length) {
       pushEvent('finish', { x: ROUND2(pos.x), z: ROUND2(pos.z) });
+      captureSample(true);
       closeRun();
     } else if (!warned) {
       warned = true;
@@ -986,6 +1477,8 @@ export function tickCourse(dt) {
       banner(n ? (n === 1 ? 'Volta. Falta 1 Barriguinha.' : `Volta. Faltam ${n} Barriguinhas.`) : 'Ainda falta sala.', true, 1.6);
     }
   } else if (!onFinishLine(pos)) warned = false;
+  tickGhost(dt);
+  tickBalls();
   paintHud();
 }
 
@@ -1049,9 +1542,11 @@ export function beginCourse(next) {
   else mountNatal();
   mountFinish();
   mountBonusTarget(root);
-  run = { clock: 0, moverT: 0, started: false, done: false, opened: false, events: [], pops: new Set(), said: new Set(), result: null };
+  run = { clock: 0, moverT: 0, started: false, done: false, opened: false, events: [], pops: new Set(), said: new Set(), result: null, samples: [], ghostMiss: '' };
   gen++;
   lineAt = 0;
+  mountBoard();
+  loadBoard(gen);
   deps.armPistol();
   deps.sfx.oink();
   document.body.classList.add('pit-on');
@@ -1068,6 +1563,9 @@ export function beginCourse(next) {
 
 export function clearCourse() {
   gen++;
+  dropGhost();
+  if (board && board.tex) board.tex.dispose();
+  board = null;
   if (root && deps) deps.scene.remove(root);
   if (root) root.traverse((o) => {
     if (!o.userData || !o.userData.own) return;
@@ -1137,6 +1635,22 @@ export function courseSnap() {
     card: $('pitOver') ? !$('pitOver').classList.contains('hidden') : false,
     coach: !!coach,
     bonus: bonusSnap(),
+    samples: run && run.samples ? run.samples.length : 0,
+    ghost: ghost ? {
+      on: true,
+      visible: !!(ghost.view && ghost.view.model.group.visible),
+      x: +ghost.view.model.group.position.x.toFixed(3),
+      y: +ghost.view.model.group.position.y.toFixed(3),
+      z: +ghost.view.model.group.position.z.toFixed(3),
+      yaw: +ghost.view.model.group.rotation.y.toFixed(3),
+      opacity: ghost.view.model.group.userData.ghostOpacity,
+      nick: ghost.nick,
+      best: ghost.best,
+      delta: ghost.delta,
+      hud: $('pitGhostHud') ? $('pitGhostHud').textContent : '',
+    } : { on: false, hud: $('pitGhostHud') ? $('pitGhostHud').textContent : '', miss: run ? run.ghostMiss : '' },
+    events: run && run.events ? run.events.length : 0,
+    balls: board ? board.balls.map((b) => ({ id: b.id, kind: b.kind, on: !!b.on, nick: b.nick, best: b.best, place: b.place, x: +b.x.toFixed(3), y: +b.y.toFixed(3), z: +b.z.toFixed(3) })) : [],
   };
 }
 
@@ -1144,11 +1658,13 @@ export async function paintPitMenu(mapId) {
   if (!run) useCourse(mapId);
   const host = $('pitMenuRank');
   if (!host) return;
+  const map = PIT.map;
   const best = readBest();
   host.innerHTML = `<p class="pit-best">Seu melhor aqui: <b>${best ? formatPit(best.final) + ' ' + starsTxt(best.stars) : '—'}</b></p><div id="pitRankList">carregando o ranking…</div>`;
-  const data = await loadPitRank(10, PIT.map).catch(() => null);
+  const data = await loadPitRank(10, map).catch(() => null);
   const list = $('pitRankList');
   if (!list) return;
+  if (data && data.rows) { knownRows = data.rows; knownMe = data.me || null; }
   if (!data) { list.textContent = 'Ranking do servidor indisponível agora.'; return; }
   const me = data.me;
   list.innerHTML = rankRows(data.rows, me && me.nick) + (me ? `<p class="pit-best">Na sua conta: ${esc(me.clock)} · ${me.place}º</p>` : '');
