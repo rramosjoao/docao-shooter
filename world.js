@@ -9,6 +9,7 @@ import { toon, outline, makeCup, canvasTex, drawLogo } from './docao.js';
 import { visualOffsets } from './world-offsets.js';
 import { mountNevasca } from './nevasca-show.js';
 import { elevatorPose, gondolaPose } from './shared/nevasca.js';
+import { mountBlockModels } from './block-models.js';
 // camadas finas no chão (piso xadrez, asfalto, meio-fio, faixa) ficam a 1–2 cm do chão: de longe a profundidade não separa e pisca.
 // polygonOffset empurra cada camada pra frente no depth buffer (camada maior = mais na frente), sem mexer na posição.
 function decal(m, layer) { m.polygonOffset = true; m.polygonOffsetFactor = -1 * layer; m.polygonOffsetUnits = -4 * layer; return m; }
@@ -479,6 +480,8 @@ export function buildWorld(map) {
   shown.forEach((o, i) => { const [x0, y0, z0, x1, y1, z1] = o.b; add(x0, y0, z0, x1, y1, z1, o.c, o.ramp || null, null, voff[i]); });
   for (const p of map.props || []) buildProp(p, { group, solid, add });
   buildPines((map.props || []).filter((p) => p.t === 'pine'), group);
+  // modelos GLB decorativos (opcional, map.models). A colisão deles já entrou acima como caixas hide.
+  if (map.models && map.models.length) group.userData.modelsReady = mountBlockModels(map, group).catch((e) => { console.warn('modelos do mapa', e); return 0; });
   if (map.weather) { const w = makeWeather(map); group.userData.weather = w; group.add(w.pts); }
   // mescla: uma malha por cor
   for (const [k, list] of byColor) {
@@ -602,6 +605,7 @@ export function updateWeather(group, dt) {
 export function disposeWorld(group) {
   if (group.userData.reuseResources) return;
   group.traverse((o) => {
+    if (o.userData.sharedRes) { if (o.isInstancedMesh) o.dispose(); return; } // modelos GLB: geometria/material ficam no cache
     if (o.geometry) o.geometry.dispose();
     if (o.material) for (const m of [].concat(o.material)) { if (m === edgeMat || m === proxyMat) continue; if (m.map) m.map.dispose(); m.dispose(); }
   });

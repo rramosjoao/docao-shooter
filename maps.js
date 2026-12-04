@@ -1,5 +1,6 @@
 import { addHotmilkNoite } from './maps-hotmilk-noite.js';
 import { PIT, pitPieces } from './shared/pocilga.js';
+import { modelBoxes, blockModel } from './shared/block-models.js';
 import { GRANJA, granjaPieces } from './shared/granja.js';
 import { morroLeitao } from './favela-map.js';
 import { breezeStandoff } from './breeze-data.js';
@@ -1611,6 +1612,31 @@ addHotmilkNoite(MAPS, { B, R, building, fin, slab, crate });
     door: p.door || undefined,
   }));
   const props = [];
+  // Moldura do Kenney Nature Kit (CC0, assets/models/kenney-nature/License.txt): penhascos em bloco,
+  // pedras e pinheiros só fora do percurso, atrás dos muros e cercas. Penhasco = 1 caixa de colisão.
+  // Fora do muro do mapa (x > 36, z > 56) é só fundo, sem colisão.
+  const NK = './assets/models/kenney-nature/';
+  const CLIFF = NK + 'cliff_block_stone.glb', ROCK = NK + 'stone_tallA.glb', PINE = NK + 'tree_pineTallA.glb', PINE2 = NK + 'tree_pineDefaultB.glb';
+  const ROCKY = { stone: '#8f969d', grass: '#f2f6fa' };
+  const GREEN = { leafsDark: '#2F3A36', woodBarkDark: '#3a2a22' };
+  const cliff = (x, z, sx, sy, sz = sx) => blockModel(CLIFF, x, z, sx, sy, sz, { tint: ROCKY });
+  const rock = (x, z, s, rot = 0) => ({ src: ROCK, x, y: 0, z, rot, scale: s, tint: ROCKY, edges: false, collide: [[x - 0.4 * s, 0, z - 0.3 * s, x + 0.4 * s, 0.9 * s, z + 0.3 * s]] });
+  const top = (x, z, y, s, rot) => ({ src: ROCK, x, y, z, rot, scale: s, tint: ROCKY, edges: false }); // pedra em cima do penhasco: só silhueta
+  const pine = (x, z, s, src = PINE, solid = true) => ({ src, x, y: 0, z, rot: (x * 7 + z * 3) % 6, scale: s, tint: GREEN, edges: false, collide: solid ? [[x - 0.4, 0, z - 0.4, x + 0.4, 3.1, z + 0.4]] : [] });
+  const models = [
+    // atrás do muro oeste do corredor (x < 7): paredão de pedra que aparece por cima do muro, pinheiros na frente
+    cliff(1, -13, 4, 6, 6), cliff(-2, -5, 4, 8.5, 7), cliff(1, 3, 4, 7, 6), cliff(1.5, 12, 4, 5, 6),
+    top(-2, -5, 8.5, 2.4, 0.6), top(1, 3, 7, 2, 2.2), top(1, -13, 6, 1.8, 1.4),
+    pine(5.2, -9, 5), pine(5.2, -0.5, 5.6, PINE2), pine(5.2, 8, 4.8), pine(5.2, 16.5, 5.4, PINE2), pine(-4.5, 9, 6),
+    // atrás da cerca norte da largada (z < -29): o fundo do último trecho
+    cliff(12, -37, 6, 6, 4), cliff(19, -38.5, 6, 8, 5), cliff(26, -36.5, 5, 5, 4), cliff(31.5, -39, 5, 9, 5),
+    top(19, -38.5, 8, 2.6, 0.3), top(31.5, -39, 9, 2.2, 2),
+    rock(8.5, -33.5, 3, 1.2), rock(23.5, -33, 2.4, 2.6),
+    pine(12.5, -31.8, 5.5, PINE2), pine(18, -32, 4.8), pine(29.5, -32, 5.6, PINE2), pine(15, -44, 6), pine(5, -41, 5),
+    // fora do muro leste e sul (só fundo, sem colisão): vistos da reta do sprint e da passarela
+    ...[[39.5, -22, 5.5], [41, -8, 6.5], [39.5, 6, 5], [41.5, 20, 6], [39.5, 34, 5.5], [41, 48, 6]].map(([x, z, s], i) => pine(x, z, s, i % 2 ? PINE2 : PINE, false)),
+    ...[[2, 59.5, 6], [14, 61, 5.5], [25, 59.5, 6.5]].map(([x, z, s], i) => pine(x, z, s, i % 2 ? PINE : PINE2, false)),
+  ];
   MAPS.push({
     id: PIT.map, name: 'Pistoleiro da Pocilga', course: true,
     desc: 'Circuito solo de inverno: só a Pistolinha. Pátio, sala, escada, passarela, pulo e a chegada pelos fundos da largada.',
@@ -1624,7 +1650,7 @@ addHotmilkNoite(MAPS, { B, R, building, fin, slab, crate });
       kind: 'snow', n: 280, fall: 3.6, wind: [0.45, 0, 0.2], top: 16, color: 0xF7FBFF, size: 0.1,
       roofs: [[-6.6, 47.2, 20.3, 55.4, 5.35]],
     },
-    ...fin(boxes), props,
+    ...fin([...boxes, ...modelBoxes(models)]), props, models,
     spawns: [[PIT.spawn[0], PIT.spawn[1]]],
     pickups: [],
     showcase: [0, 0, -11.4], view: [0, 1.7, -11.4, PIT.spawnYaw, -0.5],
