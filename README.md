@@ -132,6 +132,24 @@ Comprar, ganhar Docoin e fazer desafios é só com **conta**. Convidado continua
 | `` ` `` (crase) | pausa leve: solta o mouse sem abrir o menu. Aperte de novo pra voltar |
 | **Esc** ou **P** | pausa (no menu de pausa o botão **Vozes da granada** fica bem em destaque no topo) |
 
+**🎮 Controle (Xbox e afins)**
+
+Plugue o controle (cabo ou Bluetooth) e aperte qualquer botão: o Safari só mostra o controle pro site depois do primeiro aperto. Dá pra jogar do menu ao fim da partida sem tocar no teclado. Os botões abaixo são o padrão e todos podem ser trocados em **Ajustes → 🎮 Controle** (ou **Pausa → Opções → 🎮 Controle**), que fica salvo no navegador.
+
+| Botão | O que faz |
+|---|---|
+| **Analógico esquerdo** | andar (meio curso anda mais devagar) |
+| **Analógico direito** | mirar, com sensibilidade, zona morta, curva e inverter Y nos ajustes do controle |
+| **RT** / **LT** | atirar / mirar com zoom (as mesmas regras do clique esquerdo e direito) |
+| **A** / **B** | pular / agachar (segurar) |
+| **X** / **Y** | recarregar / trocar de arma (a mesma ordem da rodinha) |
+| **RB** (segurar e soltar) / **LB** | Copo Bomba / pau de choque |
+| **D-pad** ↑ ↓ ← → | killstreak · fumaça · dança da vitória · inspecionar |
+| **L3** / **R3** | usar e plantar (o **E**) / faca rápida (o **V**) |
+| **View** (segurar) / **Menu** | placar / pausa |
+
+Nos menus, na pausa e na tela de morte: **D-pad** ou analógico esquerdo andam com um foco azul, **A** confirma, **B** volta, **←/→** mexem em slider e lista, e o analógico direito rola. Morto, **A** renasce. A **assistência de mira** do controle (freia a mira perto de inimigo e puxa de leve, a mesma do celular) vem ligada e desliga nos ajustes do controle. Digitar texto (código da sala, chat, nome) ainda pede o teclado; o convite por link `?sala=ABCD` entra sem digitar. Pra diagnosticar um controle que não responde, abra o jogo com `?padDebug=1`: aparece um painel com o nome, o `mapping`, os botões e os eixos que o navegador está vendo.
+
 **Na tela de morte**
 
 | Tecla | O que faz |
@@ -627,6 +645,7 @@ Os testes de navegador usam **Playwright** em modo headless, e vários deles sal
 | | `test-mira.mjs`, `test-reload.mjs`, `test-respawn.mjs`, `test-nextmap.mjs`, `test-skin-start.mjs` | |
 | | `tools/test-b-key.mjs`: dança no B, painel B da Invasão e Docão que gira no menu | |
 | | `tools/test-morto-mouse.mjs`: mouse livre quando morto | |
+| | `test-gamepad.mjs`: controle falso (menu, andar, mirar, RT, pausa, troca de botão; aceita `webkit`) | `test-gamepad-online.mjs`: mata-mata online no controle |
 | | `test-match-end.mjs`: fim de partida (câmera lenta, resultado, zoom, online com WebSocket controlado; aceita `SITE=`) | |
 
 Os testes de **conta** precisam do D1 local migrado e do Worker rodando com `ALLOW_TEST` (só local):

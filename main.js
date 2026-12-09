@@ -21,6 +21,7 @@ import { camoLevel, camoInfo, nextCamo, applyWeaponCamo, resetWeaponCamo } from 
 import { INSPECT_DUR, INSPECT_HOLD, INSPECT_FADE, INSPECT_PROFILES, inspectKind, inspectPose, knifeInspectLocal, fadeFullTurn } from './inspect.js';
 import { drawFlair, recoilFlair, recoilRecover, bobMul, idleFlair, rareFlair, locoFlair, killFlair, inspectFlair, reloadFlourish, drawCues, inspectCues, rareCue, ejectsBrass, brassPort, heatsBarrel, knifeExtra, candyCaneDraw, candyCaneHit, saberCutDir, cupHandShake, tpReloadExtra, tpKickScale, RARE_IDLE_AFTER, KILL_TIME, EGG_P } from './weapon-anims.js';
 import { createSaberSfx } from './saber-sfx.js';
+import { createGamepad } from './gamepad.js?v=controle1';
 import { createSniperSfx } from './sniper-sfx.js';
 import { createInvasionSfx } from './invasion-sfx.js';
 import { HIT_DIR_LIFE, addHit } from './damage-dir.js';
@@ -144,6 +145,8 @@ const TOUCH_MODE = !!window.__touchMode;
 // Assistência de mira leve (só no celular): freia o dedo perto de inimigo e puxa de leve pro centro dele. Valores em stepTouchAssist.
 const touchAssist = { on: true, slow: 1, lastLook: 0, target: null };
 try { touchAssist.on = localStorage.getItem('docao.touchAim') !== '0'; } catch (e) { /* sem storage */ }
+let pad = null; // controle (gamepad.js), criado antes do loop
+const padActive = () => !!(pad && pad.isActive());
 const GFX = {
   high: { label: 'Alta', pr: 2, aa: true, shadow: 2048, sun: true, decor: true, fx: true },
   medium: { label: 'Média', pr: 1.5, aa: true, shadow: 1024, sun: true, decor: true, fx: true },
@@ -428,6 +431,7 @@ function flyNoclip(p, dt) {
   if (keys.KeyS || keys.ArrowDown) wish.sub(look);
   if (keys.KeyD || keys.ArrowRight) wish.add(side);
   if (keys.KeyA || keys.ArrowLeft) wish.sub(side);
+  if (pad && pad.move.on && !wish.lengthSq()) wish.addScaledVector(look, -pad.move.y).addScaledVector(side, pad.move.x);
   if (spaceHold) wish.y += 1;
   if (keys.ControlLeft || keys.ControlRight || keys.KeyC) wish.y -= 1;
   if (wish.lengthSq() > 1e-8) wish.normalize();
@@ -3124,7 +3128,7 @@ function notePlayerKill(victim, head, fx = 0) {
   if (!eloMatch() && !invMode()) onRewardKill(); // sequência só fora de partida valendo Elo (e da Invasão)
   if (!reducedAnims() && player.alive && player.weapon >= 0) { fp.killT = KILL_TIME; fp.killKey = WEAPONS[player.weapon] && WEAPONS[player.weapon].key; }
 }
-function hurtFlash() { hurtLevel = 1; }
+function hurtFlash() { hurtLevel = 1; if (padActive()) pad.rumble(0.6, 0.35, 140); } // controle: tranco curto ao tomar dano (se a vibração estiver ligada)
 // Indicador de direção do dano (estilo Fortnite): arco vermelho na borda da tela apontando de onde veio o golpe, relativo à câmera.
 // Sem origem conhecida (névoa, queda, dano próprio) vale só o flash vermelho nas bordas (hurtFlash). Não aparece morto.
 // origem = posição de onde veio o dano (explosão/helicóptero quando o servidor manda; senão a do atacante); golpes de direção parecida (≤30°) renovam o mesmo arco (ideia do @felipe-cheers, PR #15)
@@ -6306,6 +6310,8 @@ function updatePlayer(dt) {
   const wish = new V3();
   if (!guiding && (keys.KeyW || keys.ArrowUp)) wish.add(fwd); if (!guiding && (keys.KeyS || keys.ArrowDown)) wish.sub(fwd);
   if (!guiding && (keys.KeyD || keys.ArrowRight)) wish.add(right); if (!guiding && (keys.KeyA || keys.ArrowLeft)) wish.sub(right);
+  const padWalk = !guiding && pad && pad.move.on && !wish.lengthSq(); // analógico esquerdo: só quando o teclado não está andando
+  if (padWalk) wish.addScaledVector(fwd, -pad.move.y).addScaledVector(right, pad.move.x);
   p.useHold = !!(keys[BOMB.KEY] && p.alive && !emote.on); if (bombLock(p) || gfLock(p)) wish.set(0, 0, 0); // Bomba e Gunfight: parado na preparação
   const graveSpot = invMode() && !survOn() && p.alive && !p.down ? nearestGrave(p) : null;
   p.graveHold = !!(graveSpot && p.useHold); // Invasão Normal: cavando a cruz (mesmo E do useHold)
@@ -6318,7 +6324,7 @@ function updatePlayer(dt) {
     if (p.eggSeatPos) { p.pos.x = p.eggSeatPos.x; p.pos.z = p.eggSeatPos.z; }
     p.yaw = Math.PI;
   }
-  if (wish.lengthSq()) wish.normalize().multiplyScalar(SPEED * (p.down ? DOWNED.speed : 1) * (p.hSpeedUntil > gameTime ? 1.5 : 1) * (isHistoria(mode) ? passoMul(p) : 1) * moveScale(WEAPONS[p.weapon], p.weapon, KNIFE, MELEE.speedMul) * (p.stunUntil > gameTime && !(p.flashUntil > gameTime) ? SHOCK.slow : 1) * (p.ghostOn ? 1.3 : 1) * (1 - (1 - ADS_SPEED) * ads) * (1 - (1 - CROUCH.speed) * p.crouch) * (pitMode() ? pitSpeedMul() : 1)); // caído rasteja. Em pé: faca corre; sabre anda normal; agachado anda mais devagar. Flashbang não deixa lento. Passinho do Hotmilk soma em cima. A Pocilga acelera só na reta final.
+  if (wish.lengthSq()) wish.normalize().multiplyScalar((padWalk ? pad.move.mag : 1) * SPEED * (p.down ? DOWNED.speed : 1) * (p.hSpeedUntil > gameTime ? 1.5 : 1) * (isHistoria(mode) ? passoMul(p) : 1) * moveScale(WEAPONS[p.weapon], p.weapon, KNIFE, MELEE.speedMul) * (p.stunUntil > gameTime && !(p.flashUntil > gameTime) ? SHOCK.slow : 1) * (p.ghostOn ? 1.3 : 1) * (1 - (1 - ADS_SPEED) * ads) * (1 - (1 - CROUCH.speed) * p.crouch) * (pitMode() ? pitSpeedMul() : 1)); // caído rasteja. Em pé: faca corre; sabre anda normal; agachado anda mais devagar. Flashbang não deixa lento. Passinho do Hotmilk soma em cima. A Pocilga acelera só na reta final.
   if (pitHolding()) { wish.set(0, 0, 0); p.vel.x = p.vel.z = 0; }
   if (hideFrozen(hideS, p)) wish.set(0, 0, 0); else if (hideS && p.hider) wish.multiplyScalar(p.propLock ? 0 : HIDE.SPEED); // Docão Escondido: Caçador preso na preparação · Escondido mais lento
   if (!online) { const wasJet = !!p.jet, wasBig = !!p.big; stepCheats(p, gameTime, p.onGround); if (wasJet && !p.jet) flashMsg(p.jetGlide ? 'Jetpack acabou · descendo devagar' : 'Jetpack acabou'); if (wasBig && !p.big) flashMsg('Voltou ao tamanho normal'); }
@@ -8352,7 +8358,7 @@ const RELOCK_MSG = 'Clique pra voltar a mirar';
 function lockPointer() {
   window.__lockCalls = (window.__lockCalls || 0) + 1;
   if (TOUCH_MODE) { deathUnlock = false; hadLock = true; if ($('centermsg').textContent === RELOCK_MSG) { $('centermsg').textContent = ''; msgTimer = 0; } return; } // toque não tem mouse pra prender: a mira é o arrasto na tela
-  const fail = () => { if (state === 'playing' && player && player.alive && document.pointerLockElement !== canvas) flashMsg(RELOCK_MSG); };
+  const fail = () => { if (state === 'playing' && player && player.alive && document.pointerLockElement !== canvas && !padActive()) flashMsg(RELOCK_MSG); }; // no controle a mira não precisa do mouse preso
   try { const r = canvas.requestPointerLock(); if (r && r.catch) r.catch(fail); } catch (e) { fail(); }
 }
 
@@ -8386,7 +8392,7 @@ document.addEventListener('pointerlockchange', () => {
   }
 });
 document.addEventListener('mousemove', (e) => {
-  if (state !== 'playing' || (document.pointerLockElement !== canvas && !(e.touchLook && TOUCH_MODE)) || !player) return; // celular: o arrasto do dedo (mobile.js) manda um mousemove sintético com touchLook, sem pointer lock
+  if (state !== 'playing' || (document.pointerLockElement !== canvas && !(e.touchLook && TOUCH_MODE) && !e.padLook) || !player) return; // celular: o arrasto do dedo (mobile.js) manda um mousemove sintético com touchLook, sem pointer lock
   if (Math.abs(e.movementX) > 250 || Math.abs(e.movementY) > 250) return; // ignora saltos espúrios do pointer lock
   if (e.touchLook) { touchAssist.lastLook = performance.now(); if (touchAssist.slow !== 1) e = { movementX: e.movementX * touchAssist.slow, movementY: e.movementY * touchAssist.slow }; } // celular: freio perto de inimigo
   if (gunner) { const k = sens * (gunner.fov / BASE_FOV) * 0.0015; gunner.yaw -= e.movementX * k; gunner.pitch = clamp(gunner.pitch - e.movementY * k, -1.5, -0.1); return; }
@@ -8588,11 +8594,58 @@ document.addEventListener('keydown', (e) => {
 document.addEventListener('keyup', (e) => { if (e.code === 'KeyK') voicePtt(false); if (e.code === 'Space') spaceHold = false; keys[e.code] = false; if (e.code === 'KeyQ' && state === 'playing') releaseCharge(); if (e.code === 'Tab') $('tabboard').classList.add('hidden'); });
 addEventListener('blur', () => { voicePtt(false); spaceHold = false; for (const k in keys) keys[k] = false; mouseDown = false; rightDown = false; utilArm = null; if (player) { player.charging = false; player.bowDraw = 0; player.eggDraw = 0; arcLine.visible = arcMark.visible = false; } });
 
+// ---------------- Controle (gamepad.js) ----------------
+// O controle entra pelos mesmos caminhos do teclado e do mouse: botões viram teclas, gatilhos viram o clique, o analógico direito vira mousemove.
+function padButton(button, down) { // 0 = gatilho de tiro (clique esquerdo), 2 = mirar (botão direito); mesmas regras do mousedown/mouseup do canvas
+  if (down) {
+    if (softPauseOn || state !== 'playing' || !player) return;
+    if (!$('teamPick').classList.contains('hidden')) return;
+    if (button === 0 && gfLive() && !player.alive) { gfNudge(1); return; }
+    if (button === 0 && compOn() && !player.alive) { compNudge(1); return; }
+    if (!player.alive || invPick) return;
+    if (chatTyping()) closeChat(false);
+    if (button === 0) { mouseDown = true; firedThisPress = false; armUtil('left'); }
+    else { rightDown = true; rightFired = false; rightStale = false; armUtil('right'); }
+    return;
+  }
+  if (button === 0) { if (utilArm === 'left') releaseUtil('left'); else if (mouseDown && !firedThisPress) clickLatch = performance.now(); mouseDown = false; }
+  else { if (utilArm === 'right') releaseUtil('right'); else { const ww = player && WEAPONS[player.weapon]; if (rightDown && !rightFired && !rightStale && player && (isKnife(player.weapon) || (ww && (ww.shield || ww.akimbo)))) rightLatch = performance.now(); } rightDown = false; rightStale = false; }
+}
+const padShown = (id) => { const el = $(id); return !!(el && !el.classList.contains('hidden')); };
+function padCtx() { // 'game' joga · 'dead' tela de morte · 'pause' · 'soft' pausa leve · 'menu' navega por foco · 'none' digitando no chat
+  if (state === 'playing' && player) {
+    if (chatTyping()) return 'none';
+    if (bombPick || invPick || compBuy || benchOn || killcamGuns || padShown('teamPick') || padShown('hOffer') || padShown('hMap')) return 'menu';
+    return player.alive ? 'game' : 'dead';
+  }
+  if (state === 'paused') return softPauseOn ? 'soft' : 'pause';
+  return 'menu';
+}
+function padMenuRoot() { // a camada visível mais de cima (ordem do DOM): modal, lobby, pausa, fim de partida...
+  const list = [...document.querySelectorAll('.overlay:not(.hidden), .cls-screen:not(.hidden)')].filter((el) => el.id !== 'padConfig' && getComputedStyle(el).display !== 'none');
+  return list.length ? list[list.length - 1] : document.body;
+}
+pad = createGamepad({
+  context: padCtx,
+  menuRoot: padMenuRoot,
+  fire: (down) => padButton(0, down),
+  ads: (down) => padButton(2, down),
+  look: (yaw, pitch) => { // radianos → o mesmo mousemove do mouse (a sensibilidade do mouse se cancela; o "Mirando" e o zoom continuam valendo)
+    touchAssist.lastLook = performance.now();
+    const k = 0.0015 * (sens || 1); const ev = new Event('mousemove'); ev.movementX = yaw / k; ev.movementY = pitch / k; ev.padLook = true;
+    document.dispatchEvent(ev);
+  },
+  assistSlow: () => touchAssist.slow,
+});
+document.querySelectorAll('[data-pad-open]').forEach((b) => { b.addEventListener('click', () => pad.openConfig()); });
+window.__pad = pad; // testes e diagnóstico
+
 // ---------------- Loop ----------------
 const clock = new THREE.Clock(); let menuT = 0, danceT = 0;
 function loop() {
   requestAnimationFrame(loop);
   const realDt = clock.getDelta();
+  if (pad) pad.poll(Math.min(realDt, 0.1));
   stepGfxResolution(realDt);
   let dt = Math.min(realDt, 0.05);
   if (window.__stopAt != null) dt = Math.max(0, Math.min(dt, window.__stopAt - gameTime)); // testes/screenshots: congela o tempo de jogo num instante exato
@@ -8601,7 +8654,7 @@ function loop() {
     syncNevasca(gameTime);
     if (exploreMode() && player && player.alive) refillExplore(player);
     markDiggers();
-    if (state === 'playing') { updatePlayer(dt); if (TOUCH_MODE) stepTouchAssist(dt); } else if (player.alive) { stepCrouch(player, 0, dt, PHYS); player.vel.x = player.vel.z = 0; moveEntity(player, dt); }
+    if (state === 'playing') { updatePlayer(dt); if (TOUCH_MODE) stepTouchAssist(dt); else if (pad && pad.assistOn()) stepTouchAssist(dt, true); else touchAssist.slow = 1; } else if (player.alive) { stepCrouch(player, 0, dt, PHYS); player.vel.x = player.vel.z = 0; moveEntity(player, dt); }
     if (emote.on && state === 'playing') stepEmote(dt);
     xiexieSweep();
     if (online) netTick(dt);
@@ -9659,7 +9712,7 @@ let lastRespawnMs = -1e9;
 function onPlayerRespawn() { if (player) resetRecoil(player); clearHitMarks(); rsSent = false; lastRespawnMs = performance.now(); if (gunner) endGunner(false); if (predator) clearPredator(); closeBench(); // nada de mira guiada nem bancada sobrando da vida anterior (travava o andar)
   deathCamState.on = false; deathCamState.killer = null; killcamGuns = false; compWatching = false; compSpec.id = null; compSpec.step = 0; { const watch = $('gfWatch'); if (watch && !gfLive()) watch.classList.add('hidden'); } tuckDeathMenu(); document.body.classList.remove('deadgray', 'dead', 'killcam'); if (!bombPick && !invPick && !pauseClassOpen()) document.body.classList.remove('cls-on'); if (ghost) ghost.model.group.visible = false;
   // o pointer lock é assíncrono: só avisa se ainda estiver sem mouse depois de um tempinho (o clique em RENASCER já pediu o lock)
-  setTimeout(() => { if (!document.pointerLockElement && deathUnlock && state === 'playing' && player && player.alive) flashMsg(RELOCK_MSG); }, 600); }
+  setTimeout(() => { if (!document.pointerLockElement && deathUnlock && state === 'playing' && player && player.alive && !padActive()) flashMsg(RELOCK_MSG); }, 600); }
 
 // ============================================================
 //  Online (Cloudflare Worker + Durable Object — ver server/ e net.js)
@@ -12597,10 +12650,10 @@ const TA = {
   NEAR: 8, FAR: 40, MIN: 1.5,       // força total até 8 m, some aos 40 m; ninguém a menos de 1,5 m
   GRACE_MS: 140,                    // "dedo na mira" = mexeu na mira nos últimos 140 ms
 };
-function stepTouchAssist(dt) {
+function stepTouchAssist(dt, padOn = false) { // padOn: controle no desktop (gamepad.js), com a opção do próprio controle
   touchAssist.slow = 1; touchAssist.target = null;
   const p = player;
-  if (!touchAssist.on || !p || !p.alive || p.down || hideS || gunner || ac130 || predator || noclipOn || emote.on) return;
+  if (!(padOn || touchAssist.on) || !p || !p.alive || p.down || hideS || gunner || ac130 || predator || noclipOn || emote.on) return;
   const w = WEAPONS[p.weapon];
   if (!w || isKnife(p.weapon) || w.saber || w.shield || w.akimbo || p.utilSel || p.charging) return;
   const eye = new V3(p.pos.x, p.pos.y + eyeHeight(p), p.pos.z);

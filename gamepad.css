@@ -1,0 +1,31 @@
+/* Controle (gamepad.js): tela de configuração, foco do D-pad, dicas e diagnóstico. Mesma paleta do style.css. */
+.pad-focus{outline:4px solid #7DF9FF!important;outline-offset:3px!important;box-shadow:0 0 0 7px rgba(42,20,16,.75),0 0 22px rgba(125,249,255,.7)!important;position:relative;z-index:3}
+#padConfig{z-index:5000;background:rgba(10,20,40,.6)}
+#padConfig .pad-panel{max-width:720px;width:min(720px,94vw);text-align:left}
+#padConfig h2{text-align:center;margin-bottom:6px}
+#padConfig h3{margin:14px 0 6px;color:#F7A531;font-size:18px}
+#padConfig h3 small{color:#cfe;font-size:12px;font-weight:normal;margin-left:6px}
+#padConfig .pad-status{margin:0 0 10px;padding:8px 12px;border-radius:12px;background:#203e35;color:#fff0cc;font-size:14px;border:3px solid #2a1410}
+#padConfig .pad-status small{color:#cfe}
+#padConfig .pad-grid{display:grid;grid-template-columns:1fr 1fr;gap:4px 16px}
+#padConfig .field-caption{display:flex;justify-content:space-between;font-size:13px;letter-spacing:1px;text-transform:uppercase}
+#padConfig label.checkline{justify-content:flex-start;font-size:15px}
+#padConfig label.checkline input{width:auto;margin:0}
+#padConfig label.checkline small{color:#ff9fb6;font-weight:normal}
+#padConfig .pad-binds{display:grid;grid-template-columns:1fr 1fr;gap:6px 10px}
+#padConfig button.pad-bind{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:0;padding:6px 10px;font-size:14px;background:#3a4a7a;border-width:3px;border-radius:10px;box-shadow:0 3px 0 #2a1410;text-align:left}
+#padConfig button.pad-bind kbd{flex:none;min-width:44px;padding:1px 8px;border-radius:6px;background:#ffd27a;color:#2a1410;border:2px solid #2a1410;font-family:var(--font);font-weight:bold;text-align:center}
+#padConfig button.pad-bind.is-capture{background:#e63946}
+#padConfig button.pad-bind.is-capture kbd{background:#fff8ec;animation:pad-blink .8s steps(2) infinite}
+#padConfig .pad-row{display:flex;gap:10px;margin-top:14px}
+#padConfig .pad-row button{margin:0;font-size:18px;padding:10px}
+#padConfig .pad-note{font-size:12px;color:#cfe;margin:10px 0 0}
+#padConfig .pad-debug{display:none}
+@keyframes pad-blink{50%{opacity:.35}}
+button.pad-open{margin-top:10px}
+#pauseOptions button.pad-open{display:block;margin:8px auto}
+.pad-hints{position:fixed;left:50%;bottom:12px;transform:translateX(-50%);z-index:5001;pointer-events:none;padding:6px 12px;border-radius:12px;background:rgba(20,22,38,.82);border:3px solid #2a1410;color:#fff0cc;font:700 13px/1.6 var(--font);white-space:nowrap}
+.pad-hints kbd{display:inline-block;min-width:22px;margin:0 3px 0 8px;padding:0 6px;border-radius:6px;background:#ffd27a;color:#2a1410;border:2px solid #2a1410;font-family:var(--font);text-align:center}
+.pad-hints kbd:first-child{margin-left:0}
+.pad-debug-float{position:fixed;left:8px;top:8px;z-index:5002;max-width:46vw;margin:0;padding:8px 10px;border-radius:8px;background:rgba(0,0,0,.78);color:#7DF9FF;font:12px/1.35 ui-monospace,Menlo,monospace;white-space:pre-wrap;pointer-events:none}
+@media (max-width:640px){#padConfig .pad-grid,#padConfig .pad-binds{grid-template-columns:1fr}}
