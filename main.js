@@ -352,10 +352,13 @@ function checkFall(e) {
   if (online && e.isPlayer) return; // online quem mata é o servidor, pra não contar duas vezes
   kill(e, null, W_FALL, false);
 }
-// Noclip só na Exploração offline. V continua sendo a faca rápida.
+// Noclip: na Exploração offline (tecla N, como antes) e nos mapas Lab (Forja de Hefesto) offline, em qualquer modo (tecla V).
+// Nos mapas Lab o V não troca pra faca; fora deles o V continua sendo a faca rápida.
 let noclipOn = false, noclipSpeed = 22, spaceHold = false;
 const NOCLIP_MIN = 6, NOCLIP_MAX = 80, NOCLIP_SHIFT = 6;
-function noclipLive() { return noclipOn && exploreMode() && !online && state === 'playing' && player && player.alive; }
+function labNoclipMap() { return !!(currentMap && currentMap.lab); } // mapa Lab (Forja de Hefesto: lab: true)
+const noclipAllowed = () => exploreMode() || labNoclipMap();
+function noclipLive() { return noclipOn && noclipAllowed() && !online && state === 'playing' && player && player.alive; }
 function paintNoclip() {
   const el = $('noclipHud'); if (!el) return;
   el.classList.toggle('hidden', !noclipLive());
@@ -407,14 +410,48 @@ function releaseNoclip() {
   const free = !collides(p.pos.x, p.pos.y, p.pos.z);
   if (free && floor != null && Math.abs(p.pos.y - floor) < 0.45) { p.pos.y = floor; p.onGround = true; }
   else if (free && floor != null && p.pos.y > floor) p.onGround = false; // ar livre: a gravidade desce até esse chão
+  else if (!free && pushNoclipOut(p)) { /* dentro de parede/relevo/limite: vai pra posição livre mais próxima (de preferência pra cima) */ }
   else {
     const spot = nearestNoclipFloor(p.pos);
     if (spot) { p.pos.set(spot.x, spot.y, spot.z); p.onGround = true; }
   }
+  if (collides(p.pos.x, p.pos.y, p.pos.z) && currentMap && currentMap.spawns && currentMap.spawns.length) { // último recurso: um spawn livre
+    for (const s of currentMap.spawns) { const g = noclipFloor(s[0], s[1], s[2] || 0); if (g != null) { p.pos.set(s[0], g, s[1]); p.onGround = true; break; } }
+  }
   paintNoclip();
 }
+// Posição em que dá pra ficar: dentro dos limites do mapa e sem cruzar nenhum sólido.
+function noclipFreeAt(x, y, z) { return noclipInsideMap(x, z) && !collides(x, y, z); }
+// Dentro de uma parede, do relevo ou do muro do limite (colisão de 40 m): procura a posição livre mais próxima.
+// Pra cima anda de 0,25 em 0,25 m; pros lados, anéis de 0,5 em 0,5 m (em cada ponto também testa subir até o chão de cima).
+// Empate: prefere pra cima (custo 1) contra lado (custo 1,25). Devolve se achou.
+function pushNoclipOut(p) {
+  const { x, y, z } = p.pos;
+  let best = null;
+  const consider = (cx, cy, cz, cost) => {
+    if (best && cost >= best.cost) return;
+    if (!noclipFreeAt(cx, cy, cz)) return;
+    best = { x: cx, y: cy, z: cz, cost };
+  };
+  for (let dy = 0.25; dy <= 40; dy += 0.25) { consider(x, y + dy, z, dy); if (best) break; }
+  for (let r = 0.5; r <= 12; r += 0.5) {
+    if (best && best.cost <= r * 1.25) break;
+    const n = Math.max(8, Math.round(r * 8));
+    for (let i = 0; i < n; i++) {
+      const a = (i / n) * Math.PI * 2, cx = x + Math.cos(a) * r, cz = z + Math.sin(a) * r;
+      consider(cx, y, cz, r * 1.25);
+      const g = groundAt(cx, cz, y + 40);
+      if (g > y) consider(cx, g, cz, Math.hypot(r, g - y) * 1.25);
+    }
+  }
+  if (!best) return false;
+  p.pos.set(best.x, best.y, best.z);
+  const g = groundAt(best.x, best.z, best.y);
+  p.onGround = Math.abs(best.y - g) < 0.05;
+  return true;
+}
 function toggleNoclip() {
-  if (!exploreMode() || online || state !== 'playing' || !player || !player.alive) return;
+  if (!noclipAllowed() || online || state !== 'playing' || !player || !player.alive) return;
   if (noclipOn) { releaseNoclip(); flashMsg('Noclip desligado'); return; }
   noclipOn = true; player.vel.set(0, 0, 0); player.onGround = false; player.crouch = 0;
   paintNoclip();
@@ -2784,6 +2821,7 @@ function fire(shooter, origin, dir, wIdx, spread, muzzle, mul = 1, hand = 0) {
 }
 
 function damage(t, amount, attacker, wIdx, head, back = false, fx = 0, origin = attacker && attacker !== t && !attacker.fog ? attacker.pos : null) { // origin: de onde veio o golpe (explosão: o centro dela)
+  if (noclipOn && t === player && noclipLive()) return false; // noclip (Lab/Exploração offline): sem dano
   if (state === 'over') return false; // resultado fechado
   if (!t.alive || gameTime < t.invulnUntil || friends(t, attacker) || bombFrozen(bombS) || (gfLive() && gunfightFrozen(gfS))) return false; // sem fogo amigo; Bomba e Gunfight: sem dano na preparação
   if (!online && t.eggHideUntil > gameTime) return false;
@@ -2888,6 +2926,7 @@ function whoHtml(p) {
   return ent ? shownName(ent) : escapeHtml(named);
 }
 function kill(t, a, wIdx, head, back = false, noReward = false, label = null, fx = 0) { // fx: 1 pela parede, 2 collateral
+  if (noclipOn && t === player && noclipLive()) return; // noclip (Lab/Exploração offline): não morre
   if (state === 'over' || !t.alive) return; // resultado fechado ou morte já processada
   if (t.zt) { killZombieLocal(t, a, wIdx, head, back); return; } // Invasão: zumbi
   if (!online && survOn() && goesDown(t) && wIdx !== W_FALL) { clearCheats(t); enterDownLocal(t); return; } // Survival offline: corações esgotados viram down, sem killcam. Queda do mapa mata na hora. O tanque/jetpack/BIG saem junto.
@@ -8566,7 +8605,8 @@ document.addEventListener('keydown', (e) => {
       if (!emote.on && e.code === 'Digit1') selectGun(player.slots[0]);
       if (!emote.on && !gfLive() && e.code === 'Digit2') { if (!(survOn() && player.slotOn && player.slotOn[1] === 0)) selectGun(player.slots[1]); }
       if (!emote.on && !gfLive() && e.code === 'Digit3') selectGun(player.slots[2]);
-      if (!emote.on && !gfLive() && e.code === 'KeyV' && !e.repeat) quickKnife(player);
+      if (labNoclipMap() && !online && e.code === 'KeyV' && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey && player.alive) { e.preventDefault(); toggleNoclip(); } // Lab: V liga/desliga o noclip
+      else if (!emote.on && !gfLive() && e.code === 'KeyV' && !e.repeat) quickKnife(player);
       if (exploreMode() && !online && e.code === 'KeyN' && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey && player.alive) { e.preventDefault(); toggleNoclip(); }
       if (!emote.on && e.code === 'KeyC' && player.alive && !e.repeat && !noclipOn) saberDash(player);
       if (!emote.on && e.code === 'KeyZ' && player.alive && !e.repeat) saberSpecial(player);
