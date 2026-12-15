@@ -27,6 +27,7 @@ import { X1, isX1, rollX1Weapon, x1SpawnSide } from '../../shared/x1.js';
 import { BR, isBR, createBR, addPlayer as brAddPlayer, onDeath as brOnDeath, onLeave as brOnLeave, stepBR, canHurt as brCanHurt, packBR, zoneAt, zoneDamage, planeAt, planeCanJump, routeDist, jumpPoint, airVertical, autoChute, wallGunSpots, stockWallGuns, gulagSpawn, standSeat, stepRock, rockHits, rockDamage, outsideZone, W_ZONE, planeEndT, normSquad, pairSquads, mateOf as brMateOf } from '../../shared/battle-royale.js';
 import { GF_MODE, GF_LIVE, normFormat } from '../../gunfight-hud.js';
 import { buildNav } from '../../nav.js';
+import { QUARTEL, QUARTEL_MAX, isQuartel, embarqueRoom, embarqueMode, readyGroups, allReadyMode } from '../../shared/quartel.js';
 import { SKINS, skinOk } from '../../skins.js';
 import { EARN, knifeKind, sniperKind, parseGuns } from '../../shared/closet.js';
 import { CHAL_MODES } from '../../shared/challenges.js';
@@ -63,7 +64,7 @@ import { rounds, spendRound, drumsFull, drumsEmpty, refillDrums, resetDrums, set
 import { SABER_KIT, profileOf as saberProfile, moveScale, ensureSaber, stepStamina, guardOpen, inFront, payGuard, payProjectile, bladeTouch, peekSwing, applySwing, tryDash, trySpecial, spinDue, catchBlade, botSkill, botPlan, targetsInArc } from '../../shared/saber.js';
 for (const [id, boxes] of [[BREEZE_ID, BREEZE_BOXES], [DUST2_ID, DUST2_BOXES]]) setGlbBoxes(getMap(id), boxes); // mapas GLB: a colisão vem do JSON (o cliente baixa o mesmo arquivo)
 const CHAL_WEAPONS = { shotgun: 'w_shot', semi: 'w_shot', sniper: 'w_snip', canhao: 'w_snip', carabina: 'w_snip', besta: 'w_bow', arco: 'w_bow', estilingue: 'w_bow', sabre: 'w_saber', sabre2: 'w_saber', bazooka: 'w_boom', milho: 'w_boom', saco: 'w_boom' }; // grupos de armas dos desafios
-const MODE_OK = (m) => (m === 'dom' || isArmsRace(m) || m === 'bomb' || isComp(m) || isTraining(m) || isInvasion(m) || isHistoria(m) || m === 'survival' || isX1(m) || m === GF_MODE || isBR(m) ? m : 'dm');
+const MODE_OK = (m) => (m === 'dom' || isArmsRace(m) || m === 'bomb' || isComp(m) || isTraining(m) || isInvasion(m) || isHistoria(m) || m === 'survival' || isX1(m) || m === GF_MODE || isBR(m) || isQuartel(m) ? m : 'dm');
 function applyHistoriaLock(cfg) {
   if (!cfg) return;
   if (isHistoria(cfg.mode)) {
@@ -106,6 +107,7 @@ export class Game {
     if (this.cfg.mode === COMP.mode) { this.cfg.side = normSide(cfg.side); this.cfg.max = this.cfg.side * 2; this.cfg.fillBots = false; if (!BOMB_MAPS.some((x) => x.id === this.cfg.map)) this.cfg.map = 'rodizio'; }
     this.lockElo();
     if (isX1(this.cfg.mode)) { this.cfg.max = X1.MAX; this.cfg.map = 'random'; }
+    if (isQuartel(this.cfg.mode)) { this.cfg.map = QUARTEL.MAP; this.cfg.max = QUARTEL_MAX; this.cfg.fillBots = false; this.cfg.elo = false; this.cfg.chat = true; this.cfg.time = 0; } // Quartel: hub social, 3 por instância, sem bots
     if (isBR(this.cfg.mode)) { this.cfg.map = BR.MAP; this.cfg.max = clamp(this.cfg.max, 2, BR.MAX); } // Battle Royale: Ilha Pururuca fixa, até 20
     if (this.cfg.mode === GF_MODE) { this.cfg.gfFormat = normFormat(cfg.format ?? cfg.gfFormat); this.cfg.gfStub = !GF_LIVE; if (GF_LIVE) this.cfg.max = this.cfg.gfFormat * 2; }
     this.chatLog = Array.isArray(cfg.chatLog) ? cfg.chatLog.filter((x) => x && typeof x.text === 'string').slice(-30) : [];
@@ -125,7 +127,8 @@ export class Game {
   get bombMode() { return this.cfg.mode === 'bomb' || this.compMode; }
   get brDuo() { return !!(this.br && this.br.duo); } // Battle Royale em duplas (cfg.squad = 2)
   get brMode() { return isBR(this.cfg.mode); } // Battle Royale (DOC-17): avião, gás, armas na parede e Gulag
-  get x1Mode() { return isX1(this.cfg.mode); } // X1: duelo, mapa pequeno, mesma arma
+  get x1Mode() { return isX1(this.cfg.mode); }
+  get quartelMode() { return isQuartel(this.cfg.mode); } // Quartel (hub social): anda, dança e conversa; sem arma, sem dano, sem estatística // X1: duelo, mapa pequeno, mesma arma
   // Competitivo sempre vale Elo. Mata-mata, Corrida, Duelo (Gunfight) e X1 só se a sala foi criada com a opção.
   lockElo() {
     const opt = this.cfg.mode === 'dm' || this.armsMode || this.x1Mode || (this.cfg.mode === GF_MODE && GF_LIVE);
@@ -145,6 +148,7 @@ export class Game {
     }
     if (isHistoria(this.cfg.mode)) { const one = getMap(HISTORIA.map); return one ? [one] : []; }
     if (this.brMode) return [getMap(BR.MAP)];
+    if (this.quartelMode) return [getMap(QUARTEL.MAP)];
     return this.x1Mode ? X1_MAPS : this.bombMode ? BOMB_MAPS : this.survival ? SURVIVAL_PLAY_MAPS : this.invasion ? INV_MAPS : PLAY_MAPS;
   } // Survival: mapas da Invasão e a HOTMILK à Noite. Bomba: sites feitos à mão. X1: currais. Gunfight: pool do formato.
   nextMapId() { const L = this.mapList.filter((m) => !m.heavy || m.id === this.mapId); if (!L.length) return this.mapId; return L[(L.findIndex((m) => m.id === this.mapId) + 1) % L.length].id; } // mapa pesado (GLB) só entra quando alguém escolhe
@@ -197,6 +201,7 @@ export class Game {
   welcome(e) {
     this.syncClock(); if (this.state === 'playing') this.io.startLoop(); // o loop para quando o último humano sai: volta ao entrar/reconectar
     const fresh = !!e.arrived; e.arrived = false;
+    if (this.quartelMode && this.state !== 'playing') { this.state = 'lobby'; this.startMatch(QUARTEL.MAP); this.io.startLoop(); } // Quartel não tem lobby: a vila já está aberta
     this.io.send(e.id, { t: 'welcome', id: e.id, token: e.token, code: this.cfg.code, hostId: this.hostId, cfg: this.cfg, state: this.state, maps: MAPS.map((m) => [m.id, m.name]), chat: this.chatLog });
     if (this.state === 'lobby') this.sendLobby();
     else {
@@ -209,6 +214,7 @@ export class Game {
     else if (e.cameBack) this.postChat({ sys: 1, text: `${e.name} voltou` });
     e.cameBack = false;
     this.sendVoices();
+    if (this.quartelMode) this.quartelParty();
   }
   leave(id) {
     const e = this.ents.get(id); if (!e) return;
@@ -222,7 +228,36 @@ export class Game {
     this.syncBots(); this.sendLobby();
     if (!bot) this.postChat({ sys: 1, text: `${name} saiu` });
     this.sendVoices();
+    if (this.quartelMode) { e.qReady = ''; this.quartelParty(); }
     if (!this.humans().length) this.io.stopLoop();
+  }
+  // ---------- Quartel: embarque em grupo ----------
+  // qready {mode} marca/desmarca "Pronto" naquele modo · qgo: quem está pronto chama "Partiu!" e o grupo do modo dele sai junto.
+  // Todo mundo da instância (2+) pronto no mesmo modo: contagem de QUARTEL.LAUNCH_DELAY s e sai sozinho.
+  quartelMembers() { return this.humans().map((x) => ({ id: x.id, name: x.name, ready: x.qReady || '' })); }
+  quartelParty() {
+    const mem = this.quartelMembers(), all = allReadyMode(mem);
+    if (all && !this.qLaunch) this.qLaunch = { mode: all, at: this.T + QUARTEL.LAUNCH_DELAY };
+    else if (!all && this.qLaunch && !this.qLaunch.forced) this.qLaunch = null;
+    this.io.broadcast({ t: 'qparty', members: mem, launch: this.qLaunch ? { mode: this.qLaunch.mode, in: Math.max(0, +(this.qLaunch.at - this.T).toFixed(1)) } : null });
+  }
+  onQuartel(e, m) {
+    if (m.t === 'qready') { const md = m.on === false ? '' : (embarqueMode(m.mode) ? m.mode : ''); e.qReady = md; this.quartelParty(); return; }
+    if (m.t === 'qgo') { if (!e.qReady || this.qBusy) return; this.qLaunch = { mode: e.qReady, at: this.T, forced: true }; this.stepQuartel(); }
+  }
+  stepQuartel() {
+    const L = this.qLaunch; if (!L || this.qBusy || this.T < L.at) return;
+    this.qLaunch = null;
+    const ids = readyGroups(this.quartelMembers())[L.mode] || [];
+    if (!ids.length) { this.quartelParty(); return; }
+    const done = (code, err) => {
+      this.qBusy = false;
+      for (const id of ids) { const x = this.ents.get(id); if (!x) continue; x.qReady = ''; this.io.send(id, code ? { t: 'qgo', code, mode: L.mode, with: ids.length } : { t: 'hostMsg', msg: err || 'Não deu pra abrir a sala agora. Tenta de novo.' }); }
+      this.quartelParty();
+    };
+    if (!this.io.createRoom) { done(null, 'Embarque indisponível aqui.'); return; }
+    this.qBusy = true;
+    Promise.resolve(this.io.createRoom(embarqueRoom(L.mode, ids.length))).then((code) => done(code, code ? '' : null), () => done(null));
   }
   purge() { // remove quem caiu e não voltou (o “saiu” já foi pro chat no leave)
     const t = this.now();
@@ -430,7 +465,7 @@ export class Game {
     this.io.broadcast(this.startMsg()); this.sendLobby();
     this.io.startLoop();
   }
-  get cfgLimit() { return this.brMode ? Infinity : this.armsMode ? Infinity : this.bombMode || this.gfMode ? 1e6 : this.training || this.invasion || (this.x1Mode && !this.cfg.time) ? Infinity : this.cfg.time ? this.cfg.time * 60 : this.teamMode ? DOM.TIME_LIMIT_DOM : TIME_LIMIT; } // Treino: não acaba; Bomba acaba em 13 rodadas; Gunfight nos rounds; X1 no padrão acaba nos 10 abates
+  get cfgLimit() { return this.brMode || this.quartelMode ? Infinity : this.armsMode ? Infinity : this.bombMode || this.gfMode ? 1e6 : this.training || this.invasion || (this.x1Mode && !this.cfg.time) ? Infinity : this.cfg.time ? this.cfg.time * 60 : this.teamMode ? DOM.TIME_LIMIT_DOM : TIME_LIMIT; } // Treino: não acaba; Bomba acaba em 13 rodadas; Gunfight nos rounds; X1 no padrão acaba nos 10 abates
   get timeLimit() { return this.curLimit || this.cfgLimit; } // mudar o tempo no meio da partida só vale na próxima
   zoneArr() { const z = this.zone; return z ? [r2(z.x), r2(z.y), r2(z.z), +z.progress.toFixed(3), z.team, z.contested ? 1 : 0, z.counts[0], z.counts[1], this.teamScore[0], this.teamScore[1]] : null; }
 startMsg() {
@@ -461,7 +496,7 @@ startMsg() {
     return Object.keys(q).length ? q : null;
   }
   flushStats(e, final, won = false, mapBox = false) {
-    if (!e.acct || this.training || !this.io.stats) return;
+    if (!e.acct || this.training || this.quartelMode || !this.io.stats) return;
     const k = e.sk | 0, d = e.sd | 0; e.sk = 0; e.sd = 0;
     const c = this.coinsDelta(e, final, won), q = this.chalCounts(e, final, won), b = mapBox ? 1 : 0;
     if (!k && !d && !c && !final && !q && !b) return;
@@ -550,6 +585,10 @@ startMsg() {
     this.syncClock();
     const e = this.ents.get(id); if (!e || !m || typeof m !== 'object') return;
     const isHost = id === this.hostId;
+    if (this.quartelMode) { // Quartel: sem config de sala, sem "começar", sem time; embarque em grupo
+      if (m.t === 'cfg' || m.t === 'start' || m.t === 'lobby' || m.t === 'team' || m.t === 'saveAdv' || m.t === 'dropAdv' || m.t === 'door' || m.t === 'testEnd' || m.t === 'testKill' || m.t === 'testKs') return;
+      if (m.t === 'qready' || m.t === 'qgo') { this.onQuartel(e, m); return; }
+    }
     switch (m.t) {
       case 'u': this.onUpdate(e, m); break;
       case 'rs': if (this.state === 'playing' && !e.alive && !this.compMode && !this.gfMode && !this.brMode) e.rsReq = true; break; // botão Renascer. Competitivo e Gunfight só voltam na rodada seguinte.
@@ -657,13 +696,13 @@ startMsg() {
   onSay(e, m) {
     if (this.cfg.chat === false || e.bot) return;
     const text = this.cleanChat(m.text); if (!text) return;
-    if (!this.eloOn() && isPokeCode(text) && this.state === 'playing' && !this.inv && !this.brMode && !this.x1Mode && !this.armsMode && !this.gfMode) { e.pokeballs = Math.min(POKE.max, (e.pokeballs || 0) + 1); this.toMe(e, ['pkb', e.pokeballs]); } // código da Pokébola
-    if (!this.eloOn() && !this.brMode && this.state === 'playing' && e.alive && !e.down) { const msg = applyCheatText(e, text, this.T); if (msg) this.toMe(e, ['gtam', msg]); } // CJ05, LGPD e BIG: fora de partida valendo Elo
+    if (!this.quartelMode && !this.eloOn() && isPokeCode(text) && this.state === 'playing' && !this.inv && !this.brMode && !this.x1Mode && !this.armsMode && !this.gfMode) { e.pokeballs = Math.min(POKE.max, (e.pokeballs || 0) + 1); this.toMe(e, ['pkb', e.pokeballs]); } // código da Pokébola
+    if (!this.quartelMode && !this.eloOn() && !this.brMode && this.state === 'playing' && e.alive && !e.down) { const msg = applyCheatText(e, text, this.T); if (msg) this.toMe(e, ['gtam', msg]); } // CJ05, LGPD e BIG: fora de partida valendo Elo
     const now = Date.now();
     const times = e.sayAt = (e.sayAt || []).filter((t) => now - t < 5000);
     if (times.length >= 4) return;
     times.push(now);
-    if (!this.eloOn() && isMiniCode(text) && this.state === 'playing' && !this.inv && !this.brMode && !this.x1Mode && !this.armsMode && !this.compMode && !this.gfMode && e.alive && !e.slots.includes(MINIGUN)) this.giveMinigun(e); // código da minigun (passa pelo limite do chat; já tendo, não reabastece nem esfria)
+    if (!this.quartelMode && !this.eloOn() && isMiniCode(text) && this.state === 'playing' && !this.inv && !this.brMode && !this.x1Mode && !this.armsMode && !this.compMode && !this.gfMode && e.alive && !e.slots.includes(MINIGUN)) this.giveMinigun(e); // código da minigun (passa pelo limite do chat; já tendo, não reabastece nem esfria)
     const scope = m.scope === 'team' && this.teamMode ? 'team' : 'all';
     const dead = this.state === 'playing' && !e.alive ? 1 : 0;
     this.postChat({ id: e.id, name: e.name, team: e.team, scope, dead, text }); this.cq(e, 'chat');
@@ -760,6 +799,7 @@ startMsg() {
   onEvent(e, ev) {
     if (!Array.isArray(ev)) return;
     const [k] = ev;
+    if (this.quartelMode) return; // Quartel: nenhum evento de combate (tiro, granada, poder, troca de classe)
     if (gunfightFrozen(this.gf) && k !== 'pr' && k !== 'px') return; // Gunfight: preparação e intervalo, ninguém atira nem usa poder
     if (k === 'pr' || k === 'px') { if (this.gfMode) return; } // Gunfight: a classe é imposta
     if (this.br && (k === 'brj' || k === 'brr' || k === 'brc')) return this.brEvent(e, ev); // BR: saltar, pedra, paraquedas
@@ -1080,6 +1120,7 @@ startMsg() {
     } else if (el >= w.reload * 0.8) { refillDrums(e, i, inf); e.reload = null; if (i === EGG_W) e.eggAt = R.start + w.reload * 0.8; } // ovo na mão: a puxada conta daqui
   }
   canShoot(e, w, hand = 0) {
+    if (this.quartelMode) return false;
     if (e.soul) return false;
     if (e.down) {
       const P = WEAPONS[DOWN.pistol];
@@ -1508,6 +1549,7 @@ startMsg() {
   spawnShielded(e) { return !!(e && e.alive && this.T < Math.min(e.invulnUntil || 0, e.spawnLock || 0)); } // testGod não conta como escudo de nascimento
   friends(a, b) { if (this.br && a && b && a !== b) return !brCanHurt(this.br, a.id, b.id); if (this.invasion) return invasionFriends(a, b, isHistoria(this.cfg.mode)); return this.teamMode && a && b && a !== b && a.team === b.team && a.team >= 0; }
   damage(t, amount, a, w, head, back = false, ks = null, fx = 0, origin = a && a !== t && !a.fog ? a.pos : null) {
+    if (this.quartelMode) return; // Quartel: ninguém se machuca
     if (!t.alive || this.T < t.invulnUntil || this.friends(t, a) || bombFrozen(this.bomb) || gunfightFrozen(this.gf)) return false; // sem fogo amigo; Bomba e Gunfight: ninguém leva dano na preparação
     if (t.eggHideUntil > this.T) return false; // pulou o muro
     if (this.br && !this.brVulnerable(t)) return false; // BR: no avião, na arquibancada ou na apresentação do Gulag ninguém apanha
@@ -1612,7 +1654,7 @@ startMsg() {
     if (this.br) for (const bev of brOnDeath(this.br, t.id, this.T, a ? a.id : 0)) this.brApply(bev);
   }
   // ---------- desafios diários: a sala só CONTA (e.cq); quem guarda e paga é o Worker (recordStats → accounts.chal) ----------
-  cq(e, key, n = 1) { if (!e || !e.acct || this.training) return; const q = e.cq || (e.cq = {}); q[key] = (q[key] | 0) + n; }
+  cq(e, key, n = 1) { if (!e || !e.acct || this.training || this.quartelMode) return; const q = e.cq || (e.cq = {}); q[key] = (q[key] | 0) + n; }
   chalKill(a, w, head, back, ks, fx) {
     this.cq(a, 'k'); if (head) this.cq(a, 'hs'); if (fx & 1) this.cq(a, 'wall');
     if (isKnife(w)) { this.cq(a, 'knife'); if (back) this.cq(a, 'back'); }
@@ -2305,6 +2347,7 @@ startMsg() {
     if (this.state !== 'playing') return;
     const t = this.now(); let dt = clamp(t - this.lastTick, 0, 0.25); this.lastTick = t; const frameDt = dt;
     this.T = t - this.t0; this.purge();
+    if (this.quartelMode && this.qLaunch) this.stepQuartel(); // Quartel: contagem do embarque em grupo
     this.hearSteps(frameDt);
     if (this.P.setMovers && (this.mapId === 'posto-nevasca' || isHistoria(this.cfg.mode))) {
       const movers = this.mapId === 'posto-nevasca' ? nevascaSolids(this.T) : [];

@@ -13,7 +13,9 @@ import { DurableObject } from 'cloudflare:workers';
 import { TrucoRoom } from './truco-room.js';
 import { UnoRoom } from './uno-room.js';
 import { ChessRoom } from './chess-room.js';
-export { TrucoRoom, UnoRoom, ChessRoom };
+import { QuartelDir } from './quartel-dir.js';
+export { TrucoRoom, UnoRoom, ChessRoom, QuartelDir };
+import { QUARTEL, isQuartel } from '../../shared/quartel.js';
 import { Game } from './game.js';
 import { SKINS } from '../../skins.js';
 import { handleAccountRoute, accountFromToken, nickRegistered, saveSkin, recordStats, recordCompElo, myElo } from './auth.js';
@@ -29,6 +31,15 @@ const cors = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Methods
 const json = (o, status = 200, extra = {}) => new Response(JSON.stringify(o), { status, headers: { 'Content-Type': 'application/json', ...cors, ...extra } });
 const guestName = (raw) => cleanName(Array.from(cleanName(raw)).slice(0, NAME_MAX - 7).join('').trim() + ' (conv)'); // convidado com apelido de conta vira "Nome (conv)"
 const newCode = () => Array.from({ length: 4 }, () => LETTERS[Math.floor(Math.random() * LETTERS.length)]).join('');
+// cria uma sala de partida (mesma coisa do POST /api/rooms): o menu e o Embarque do Quartel usam
+async function createRoom(env, body) {
+  for (let i = 0; i < 12; i++) {
+    const code = newCode(); const stub = env.ROOMS.get(env.ROOMS.idFromName(code));
+    const r = await stub.fetch('https://room/init', { method: 'POST', body: JSON.stringify({ ...body, code }) });
+    if (r.status === 200) return code;
+  }
+  return null;
+}
 
 export default {
   async fetch(req, env, ctx) {
@@ -110,12 +121,16 @@ export default {
     }
     if (url.pathname === '/api/rooms' && req.method === 'POST') {
       let body = {}; try { body = await req.json(); } catch (e) { /* corpo vazio */ }
-      for (let i = 0; i < 12; i++) {
-        const code = newCode(); const stub = env.ROOMS.get(env.ROOMS.idFromName(code));
-        const r = await stub.fetch('https://room/init', { method: 'POST', body: JSON.stringify({ ...body, code }) });
-        if (r.status === 200) return json({ code });
-      }
-      return json({ error: 'Não deu pra gerar um código de sala' }, 503);
+      if (body && isQuartel(body.mode)) return json({ error: 'O Quartel abre por /api/quartel/join' }, 400); // instância do Quartel só pelo diretório (3 por sala)
+      const code = await createRoom(env, body);
+      return code ? json({ code }) : json({ error: 'Não deu pra gerar um código de sala' }, 503);
+    }
+    // Quartel (hub social): o diretório devolve a instância com vaga (3 por instância) e o cliente entra em /ws/CODE
+    if ((url.pathname === '/api/quartel/join' && req.method === 'POST') || url.pathname === '/api/quartel/list') {
+      if (!env.QUARTEL_DIR) return json({ error: 'Quartel indisponível' }, 503);
+      const stub = env.QUARTEL_DIR.get(env.QUARTEL_DIR.idFromName('quartel'));
+      const r = await stub.fetch('https://quartel/' + (url.pathname.endsWith('/list') ? 'list' : 'join') + url.search, { method: 'POST' });
+      return json(await r.json(), r.status);
     }
     const acctRes = await handleAccountRoute(req, env, url, json, ctx); if (acctRes) return acctRes;
     const m = url.pathname.match(/^\/(api\/rooms|ws)\/([A-Za-z]{4})\/?$/);
@@ -170,7 +185,8 @@ export class Room extends DurableObject {
     return new Game(cfg, {
       send(id, o) { const ws = self.sockets().find((w) => (w.deserializeAttachment() || {}).id === id); if (ws) self.safeSend(ws, JSON.stringify(o)); },
       broadcast(o) { const s = JSON.stringify(o); for (const ws of self.sockets()) self.safeSend(ws, s); },
-      startLoop() { self.lastMsg = Date.now(); if (!self.loop) self.loop = setInterval(() => self.maybeTick(true), 50); },
+      startLoop() { self.lastMsg = Date.now(); if (!self.loop) self.loop = setInterval(() => self.maybeTick(true), isQuartel(cfg.mode) ? QUARTEL.TICK_MS : 50); }, // Quartel: ~10 Hz
+      createRoom(body) { return createRoom(self.env, body); }, // Embarque do Quartel: a galera pronta vai pra mesma sala
       stopLoop() { if (self.loop) { clearInterval(self.loop); self.loop = null; } self.persist(); },
       saveCfg() { self.persist(); },
       stats(items) { if (self.env.DB && items.length) self.ctx.waitUntil(recordStats(self.env, items).catch((e) => console.error('stats', e && e.message))); },
@@ -200,7 +216,7 @@ export class Room extends DurableObject {
   // mandou nada há 1 s (aba em segundo plano), pra nunca acumular CPU numa invocação só.
   maybeTick(fromTimer) {
     if (!this.loop || !this.game) return; const now = Date.now();
-    if (now - (this.lastTick || 0) < 45 || (fromTimer && now - (this.lastMsg || 0) > 1000)) return;
+    if (now - (this.lastTick || 0) < (this.game.quartelMode ? QUARTEL.TICK_MS - 5 : 45) || (fromTimer && now - (this.lastMsg || 0) > 1000)) return;
     this.lastTick = now; try { this.game.tick(); } catch (e) { console.error('tick', e && e.stack); }
   }
   sockets() { return this.ctx.getWebSockets().filter((w) => w.readyState === 1 && w.deserializeAttachment()); }
@@ -212,7 +228,7 @@ export class Room extends DurableObject {
     if (url.pathname === '/init') {
       if (this.game) return new Response('exists', { status: 409 });
       const b = await req.json();
-      const mode = b.mode === 'arms' || b.mode === 'dom' || b.mode === 'treino' || b.mode === 'inv' || b.mode === 'historia' || b.mode === 'bomb' || b.mode === 'comp' || b.mode === 'x1' || b.mode === 'survival' || b.mode === 'gf' || b.mode === 'br' ? b.mode : 'dm';
+      const mode = b.mode === 'arms' || b.mode === 'dom' || b.mode === 'treino' || b.mode === 'inv' || b.mode === 'historia' || b.mode === 'bomb' || b.mode === 'comp' || b.mode === 'x1' || b.mode === 'survival' || b.mode === 'gf' || b.mode === 'br' || isQuartel(b.mode) ? b.mode : 'dm';
       const side = b.side | 0;
       const gfN = b.format === '1v1' || b.format === 1 ? 1 : b.format === '3v3' || b.format === 3 ? 3 : b.format === '4v4' || b.format === 4 ? 4 : 2;
       const elo = mode === 'comp' || b.elo === true;
