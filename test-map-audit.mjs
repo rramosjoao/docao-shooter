@@ -7,7 +7,8 @@ import { buildNav } from './nav.js';
 import { pickZone } from './shared/domination.js';
 import { Game } from './server/src/game.js';
 import { writeFileSync, mkdirSync } from 'fs';
-const ids = process.argv[2] ? process.argv[2].split(',') : MAPS.map((m) => m.id);
+// mapas sociais (Quartel) não têm combate: a auditoria de design de tiroteio não vale pra eles (test-quartel-mapa.mjs cobre)
+const ids = process.argv[2] ? process.argv[2].split(',') : MAPS.filter((m) => !m.social).map((m) => m.id);
 const DUMP = process.env.DUMP; if (DUMP) mkdirSync(DUMP, { recursive: true });
 const fails = []; const ok = (c, m) => { console.log((c ? 'OK   ' : 'FALHA') + ' ' + m); if (!c) fails.push(m); };
 let seed = 7; const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);

@@ -1,0 +1,563 @@
+{
+ "id": "quartel",
+ "nome": "Quartel do Docão (hub social)",
+ "descricao": "Vila de fazenda compacta, 96 × 80 m, pra 3 jogadores por instância. Sem combate.",
+ "tamanho": {
+  "largura": 96,
+  "profundidade": 80
+ },
+ "parede_limite_altura": 1.2,
+ "notas": [
+  "Hub social sem armas: o que cada zona faz é do agente de sistemas.",
+  "Travessia leste-oeste ≈ 14 s correndo (96 m / 6,8 m/s); volta por todas as zonas ≈ 35 s.",
+  "Alvos do estande são placeholder."
+ ],
+ "elementos": [
+  {
+   "id": "coreto",
+   "tipo": "caixa",
+   "nome": "Coreto (praça)",
+   "x": 0,
+   "z": 0,
+   "largura": 9,
+   "profundidade": 9,
+   "altura": 4.6,
+   "cor": "#8b5a2b",
+   "funcao": "orientação: marco central visível de qualquer zona; spawn em volta, todo caminho sai daqui"
+  },
+  {
+   "id": "praca",
+   "tipo": "zona",
+   "nome": "Praça",
+   "x": 0,
+   "z": 0,
+   "largura": 26,
+   "profundidade": 26,
+   "cor": "#c9b28a",
+   "funcao": "ritmo: piso de pedra onde os 3 se encontram ao entrar"
+  },
+  {
+   "id": "estande-balcao",
+   "tipo": "parede",
+   "nome": "Estande: balcão de tiro",
+   "x": -33,
+   "z": 20,
+   "largura": 20,
+   "profundidade": 0.8,
+   "altura": 1,
+   "cor": "#8b5a2b",
+   "funcao": "rota: linha de tiro das 4 raias; o jogador fica ao sul do balcão"
+  },
+  {
+   "id": "estande-fundo",
+   "tipo": "parede",
+   "nome": "Estande: barranco de fundo",
+   "x": -33,
+   "z": 37.5,
+   "largura": 21,
+   "profundidade": 1,
+   "altura": 3,
+   "cor": "#7a5a3a",
+   "funcao": "linha de tiro: segura o tiro dentro das raias",
+   "sobrepoe": [
+    "estande-lado-o",
+    "estande-lado-l"
+   ]
+  },
+  {
+   "id": "estande-lado-o",
+   "tipo": "parede",
+   "nome": "Estande: lateral oeste",
+   "x": -43.25,
+   "z": 28.75,
+   "largura": 0.5,
+   "profundidade": 17.5,
+   "altura": 2,
+   "cor": "#7a5a3a",
+   "funcao": "linha de tiro: fecha as raias"
+  },
+  {
+   "id": "estande-lado-l",
+   "tipo": "parede",
+   "nome": "Estande: lateral leste",
+   "x": -22.75,
+   "z": 28.75,
+   "largura": 0.5,
+   "profundidade": 17.5,
+   "altura": 2,
+   "cor": "#7a5a3a",
+   "funcao": "linha de tiro: fecha as raias"
+  },
+  {
+   "id": "estande-alvos",
+   "tipo": "zona",
+   "nome": "Alvos (placeholder)",
+   "x": -33,
+   "z": 34,
+   "largura": 18,
+   "profundidade": 1,
+   "cor": "#e63946",
+   "funcao": "loot: alvos das raias; o sistema decide o que acontece"
+  },
+  {
+   "id": "x1-cerca-n",
+   "tipo": "parede",
+   "nome": "X1: cerca norte",
+   "x": 0,
+   "z": 33.85,
+   "largura": 16,
+   "profundidade": 0.3,
+   "altura": 1.1,
+   "cor": "#a0703c",
+   "funcao": "cobertura: cerca baixa, quem está fora assiste"
+  },
+  {
+   "id": "x1-cerca-o",
+   "tipo": "parede",
+   "nome": "X1: cerca oeste",
+   "x": -7.85,
+   "z": 28,
+   "largura": 0.3,
+   "profundidade": 11.4,
+   "altura": 1.1,
+   "cor": "#a0703c",
+   "funcao": "cobertura: cerca baixa"
+  },
+  {
+   "id": "x1-cerca-l",
+   "tipo": "parede",
+   "nome": "X1: cerca leste",
+   "x": 7.85,
+   "z": 28,
+   "largura": 0.3,
+   "profundidade": 11.4,
+   "altura": 1.1,
+   "cor": "#a0703c",
+   "funcao": "cobertura: cerca baixa"
+  },
+  {
+   "id": "x1-cerca-so",
+   "tipo": "parede",
+   "nome": "X1: cerca sul (oeste)",
+   "x": -4.75,
+   "z": 22.15,
+   "largura": 6.5,
+   "profundidade": 0.3,
+   "altura": 1.1,
+   "cor": "#a0703c",
+   "funcao": "rota: portão de 3 m no meio"
+  },
+  {
+   "id": "x1-cerca-sl",
+   "tipo": "parede",
+   "nome": "X1: cerca sul (leste)",
+   "x": 4.75,
+   "z": 22.15,
+   "largura": 6.5,
+   "profundidade": 0.3,
+   "altura": 1.1,
+   "cor": "#a0703c",
+   "funcao": "rota: portão de 3 m no meio"
+  },
+  {
+   "id": "x1-arquibancada",
+   "tipo": "caixa",
+   "nome": "X1: arquibancada",
+   "x": 0,
+   "z": 36.75,
+   "largura": 16,
+   "profundidade": 3.5,
+   "altura": 1.35,
+   "cor": "#9a6a3a",
+   "funcao": "orientação: plateia de 3 degraus olhando a arena"
+  },
+  {
+   "id": "brecho-balcao",
+   "tipo": "caixa",
+   "nome": "Brechó: balcão",
+   "x": 31,
+   "z": 26.6,
+   "largura": 10,
+   "profundidade": 1.2,
+   "altura": 1,
+   "cor": "#8b5a2b",
+   "funcao": "rota: balcão da loja; jogador interage ao sul"
+  },
+  {
+   "id": "brecho-fundo",
+   "tipo": "parede",
+   "nome": "Brechó: parede de fundo",
+   "x": 31,
+   "z": 33.25,
+   "largura": 12,
+   "profundidade": 0.5,
+   "altura": 2.8,
+   "cor": "#6b3fa0",
+   "funcao": "orientação: fundo roxo com prateleiras, reconhecível de longe"
+  },
+  {
+   "id": "arsenal",
+   "tipo": "predio",
+   "nome": "Arsenal",
+   "x": 40,
+   "z": 0,
+   "largura": 12,
+   "profundidade": 12,
+   "andares": 1,
+   "pe_direito": 3.5,
+   "aberturas": [
+    {
+     "lado": "x-",
+     "a": -2.2,
+     "b": 2.2
+    }
+   ],
+   "cor": "#b03a2e",
+   "funcao": "rota: armaria; porta larga pro oeste, de frente pra praça"
+  },
+  {
+   "id": "mural",
+   "tipo": "parede",
+   "nome": "Mural (passe/desafios)",
+   "x": 24,
+   "z": -20.25,
+   "largura": 6.4,
+   "profundidade": 0.5,
+   "altura": 4.4,
+   "cor": "#6b4423",
+   "funcao": "orientação: quadro grande virado pra praça"
+  },
+  {
+   "id": "telao",
+   "tipo": "parede",
+   "nome": "Telão (ranking)",
+   "x": 0,
+   "z": -24.5,
+   "largura": 11,
+   "profundidade": 1,
+   "altura": 9,
+   "cor": "#2e2a28",
+   "funcao": "orientação: tela de 10 × 5,6 m vista do coreto"
+  },
+  {
+   "id": "cantina",
+   "tipo": "predio",
+   "nome": "Cantina",
+   "x": -37,
+   "z": -1,
+   "largura": 14,
+   "profundidade": 14,
+   "andares": 1,
+   "pe_direito": 3.5,
+   "aberturas": [
+    {
+     "lado": "x+",
+     "a": -5,
+     "b": 3
+    }
+   ],
+   "cor": "#c98a4b",
+   "funcao": "ritmo: mesas de truco, uno, xadrez e sinuca; frente aberta pro leste"
+  },
+  {
+   "id": "embarque-pilar-o",
+   "tipo": "parede",
+   "nome": "Embarque: pilar oeste",
+   "x": -33.5,
+   "z": -22,
+   "largura": 1,
+   "profundidade": 1,
+   "altura": 4.6,
+   "cor": "#6b4423",
+   "funcao": "orientação: portal de embarque"
+  },
+  {
+   "id": "embarque-pilar-l",
+   "tipo": "parede",
+   "nome": "Embarque: pilar leste",
+   "x": -26.5,
+   "z": -22,
+   "largura": 1,
+   "profundidade": 1,
+   "altura": 4.6,
+   "cor": "#6b4423",
+   "funcao": "orientação: portal de embarque"
+  },
+  {
+   "id": "pier",
+   "tipo": "caixa",
+   "nome": "Píer",
+   "x": -30,
+   "z": -32,
+   "largura": 7,
+   "profundidade": 12,
+   "altura": 0.4,
+   "cor": "#a0703c",
+   "funcao": "rota: píer que entra na água; partidas saem daqui"
+  },
+  {
+   "id": "agua",
+   "tipo": "zona",
+   "nome": "Água (decal)",
+   "x": -33,
+   "z": -35,
+   "largura": 30,
+   "profundidade": 10,
+   "cor": "#4a90c8",
+   "funcao": "orientação: lagoa do embarque, sem colisão (cerca na margem)"
+  },
+  {
+   "id": "margem-o",
+   "tipo": "parede",
+   "nome": "Cerca da margem (oeste)",
+   "x": -40.75,
+   "z": -29.75,
+   "largura": 14.5,
+   "profundidade": 0.3,
+   "altura": 0.9,
+   "cor": "#a0703c",
+   "funcao": "rota: não deixa andar na água"
+  },
+  {
+   "id": "margem-l",
+   "tipo": "parede",
+   "nome": "Cerca da margem (leste)",
+   "x": -22.25,
+   "z": -29.75,
+   "largura": 8.5,
+   "profundidade": 0.3,
+   "altura": 0.9,
+   "cor": "#a0703c",
+   "funcao": "rota: não deixa andar na água"
+  },
+  {
+   "id": "margem-fim",
+   "tipo": "parede",
+   "nome": "Cerca da margem (fim)",
+   "x": -17.85,
+   "z": -35,
+   "largura": 0.3,
+   "profundidade": 10,
+   "altura": 0.9,
+   "cor": "#a0703c",
+   "funcao": "rota: não deixa andar na água"
+  },
+  {
+   "id": "spawn-1",
+   "tipo": "spawn",
+   "x": 3.1,
+   "z": 7.4,
+   "funcao": "ritmo: nasce em volta do coreto, olhando pro centro"
+  },
+  {
+   "id": "spawn-2",
+   "tipo": "spawn",
+   "x": 7.4,
+   "z": 3.1,
+   "funcao": "ritmo: nasce em volta do coreto, olhando pro centro"
+  },
+  {
+   "id": "spawn-3",
+   "tipo": "spawn",
+   "x": 7.4,
+   "z": -3.1,
+   "funcao": "ritmo: nasce em volta do coreto, olhando pro centro"
+  },
+  {
+   "id": "spawn-4",
+   "tipo": "spawn",
+   "x": 3.1,
+   "z": -7.4,
+   "funcao": "ritmo: nasce em volta do coreto, olhando pro centro"
+  },
+  {
+   "id": "spawn-5",
+   "tipo": "spawn",
+   "x": -3.1,
+   "z": -7.4,
+   "funcao": "ritmo: nasce em volta do coreto, olhando pro centro"
+  },
+  {
+   "id": "spawn-6",
+   "tipo": "spawn",
+   "x": -7.4,
+   "z": -3.1,
+   "funcao": "ritmo: nasce em volta do coreto, olhando pro centro"
+  },
+  {
+   "id": "spawn-7",
+   "tipo": "spawn",
+   "x": -7.4,
+   "z": 3.1,
+   "funcao": "ritmo: nasce em volta do coreto, olhando pro centro"
+  },
+  {
+   "id": "spawn-8",
+   "tipo": "spawn",
+   "x": -3.1,
+   "z": 7.4,
+   "funcao": "ritmo: nasce em volta do coreto, olhando pro centro"
+  },
+  {
+   "id": "z-coreto",
+   "tipo": "zona",
+   "nome": "Interação: Coreto",
+   "x": 0,
+   "z": -6.5,
+   "largura": 2,
+   "profundidade": 2,
+   "cor": "#ffd23f",
+   "funcao": "orientação: ponto de interação (QUARTEL_ZONES)"
+  },
+  {
+   "id": "z-estande",
+   "tipo": "zona",
+   "nome": "Interação: Estande de Tiro",
+   "x": -33,
+   "z": 18,
+   "largura": 2,
+   "profundidade": 2,
+   "cor": "#ffd23f",
+   "funcao": "orientação: ponto de interação (QUARTEL_ZONES)"
+  },
+  {
+   "id": "z-x1",
+   "tipo": "zona",
+   "nome": "Interação: Arena X1",
+   "x": 0,
+   "z": 20.5,
+   "largura": 2,
+   "profundidade": 2,
+   "cor": "#ffd23f",
+   "funcao": "orientação: ponto de interação (QUARTEL_ZONES)"
+  },
+  {
+   "id": "z-brecho",
+   "tipo": "zona",
+   "nome": "Interação: Brechó",
+   "x": 31,
+   "z": 24.5,
+   "largura": 2,
+   "profundidade": 2,
+   "cor": "#ffd23f",
+   "funcao": "orientação: ponto de interação (QUARTEL_ZONES)"
+  },
+  {
+   "id": "z-arsenal",
+   "tipo": "zona",
+   "nome": "Interação: Arsenal",
+   "x": 31.5,
+   "z": 0,
+   "largura": 2,
+   "profundidade": 2,
+   "cor": "#ffd23f",
+   "funcao": "orientação: ponto de interação (QUARTEL_ZONES)"
+  },
+  {
+   "id": "z-mural",
+   "tipo": "zona",
+   "nome": "Interação: Mural",
+   "x": 24,
+   "z": -17,
+   "largura": 2,
+   "profundidade": 2,
+   "cor": "#ffd23f",
+   "funcao": "orientação: ponto de interação (QUARTEL_ZONES)"
+  },
+  {
+   "id": "z-cantina",
+   "tipo": "zona",
+   "nome": "Interação: Cantina",
+   "x": -27.5,
+   "z": -1,
+   "largura": 2,
+   "profundidade": 2,
+   "cor": "#ffd23f",
+   "funcao": "orientação: ponto de interação (QUARTEL_ZONES)"
+  },
+  {
+   "id": "z-telao",
+   "tipo": "zona",
+   "nome": "Interação: Telão",
+   "x": 0,
+   "z": -18,
+   "largura": 2,
+   "profundidade": 2,
+   "cor": "#ffd23f",
+   "funcao": "orientação: ponto de interação (QUARTEL_ZONES)"
+  },
+  {
+   "id": "z-embarque",
+   "tipo": "zona",
+   "nome": "Interação: Embarque",
+   "x": -30,
+   "z": -19.5,
+   "largura": 2,
+   "profundidade": 2,
+   "cor": "#ffd23f",
+   "funcao": "orientação: ponto de interação (QUARTEL_ZONES)"
+  }
+ ],
+ "secoes": [
+  {
+   "id": "praca",
+   "nome": "Praça e coreto",
+   "elemento": "coreto",
+   "margem": 16,
+   "cameras": [
+    {
+     "id": "spawn-sul",
+     "x": 3,
+     "z": -8,
+     "olhar_para": {
+      "x": 0,
+      "z": 0,
+      "y": 2
+     },
+     "fov": 75,
+     "olho": 1.6
+    }
+   ]
+  },
+  {
+   "id": "estande-x1",
+   "nome": "Estande e Arena X1",
+   "elemento": "estande-balcao",
+   "margem": 30,
+   "cameras": [
+    {
+     "id": "chegada",
+     "x": -14,
+     "z": 12,
+     "olhar_para": {
+      "x": -30,
+      "z": 30,
+      "y": 1.5
+     },
+     "fov": 75,
+     "olho": 1.6
+    }
+   ]
+  },
+  {
+   "id": "embarque",
+   "nome": "Embarque",
+   "elemento": "pier",
+   "margem": 16,
+   "cameras": [
+    {
+     "id": "portal",
+     "x": -30,
+     "z": -14,
+     "olhar_para": {
+      "x": -30,
+      "z": -32,
+      "y": 1.5
+     },
+     "fov": 75,
+     "olho": 1.6
+    }
+   ]
+  }
+ ]
+}

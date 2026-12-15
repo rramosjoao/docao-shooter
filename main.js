@@ -8059,7 +8059,7 @@ function invThumbs() { // Rodízio/Fazenda: renderiza a miniatura só quando o m
 }
 function buildMapGrid() { if (invMenu()) invThumbs(); const g = $('mapGrid'); g.innerHTML = ''; for (const m of mapPool()) g.appendChild(mapCard(m.id)); if (!historiaMenu()) g.appendChild(mapCard('random')); refreshMapUI(); }
 function makeThumbs() { // miniaturas renderizadas da vista aérea, uma por quadro pra não travar o menu
-  const L = MAPS.filter((m) => !m.nonCombat && !m.survivalOnly && !m.thumbUrl && (PLAY_MAPS.includes(m) || !INV_MAPS.includes(m))); // mapa GLB usa a foto (thumbUrl). HOTMILK à Noite e os mapas só da Invasão: miniatura sob demanda
+  const L = MAPS.filter((m) => !m.nonCombat && !m.social && !m.survivalOnly && !m.thumbUrl && (PLAY_MAPS.includes(m) || !INV_MAPS.includes(m))); // mapa GLB usa a foto (thumbUrl). HOTMILK à Noite e os mapas só da Invasão: miniatura sob demanda
   let i = 0; const next = () => {
     if (i >= L.length) { buildMapGrid(); window.__thumbsReady = true; return; }
     if (state !== 'menu') { setTimeout(next, 500); return; } // miniatura só no menu: no meio da partida ela montava o mapa inteiro num 2º WebGL e travava o quadro

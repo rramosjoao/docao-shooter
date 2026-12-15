@@ -10,11 +10,12 @@ const fails = []; const ok = (c, m) => { console.log((c ? 'OK   ' : 'FALHA') + '
 ok(QUARTEL_MAX === 3 && QUARTEL.MAX === 3 && isQuartel('quartel') && !isQuartel('dm'), 'QUARTEL_MAX = 3 e modo quartel');
 const map = getMap(QUARTEL_ID);
 ok(map && map.id === 'quartel' && QUARTEL.MAP === 'quartel', 'mapa quartel registrado em MAPS');
-ok(map && map.nonCombat === true, 'mapa marcado como sem combate (nonCombat)');
+ok(map && (map.social === true || map.nonCombat === true) && map.noWeapons !== false, 'mapa marcado como hub social sem armas');
 const need = ['coreto', 'estande', 'x1', 'brecho', 'arsenal', 'mural', 'cantina', 'telao', 'embarque'];
 ok(need.every((id) => QUARTEL_ZONES.some((z) => z.id === id)), 'as 9 zonas do contrato existem');
 ok(QUARTEL_ZONES.every((z) => Array.isArray(z.pos) && z.pos.length === 3 && z.radius > 0 && typeof z.label === 'string'), 'zonas com pos [x,y,z], raio e rótulo');
-const inB = (p) => p[0] >= QUARTEL_BOUNDS.x0 && p[0] <= QUARTEL_BOUNDS.x1 && p[2] >= QUARTEL_BOUNDS.z0 && p[2] <= QUARTEL_BOUNDS.z1;
+const QB = { x0: QUARTEL_BOUNDS.x0 ?? QUARTEL_BOUNDS.minX, x1: QUARTEL_BOUNDS.x1 ?? QUARTEL_BOUNDS.maxX, z0: QUARTEL_BOUNDS.z0 ?? QUARTEL_BOUNDS.minZ, z1: QUARTEL_BOUNDS.z1 ?? QUARTEL_BOUNDS.maxZ };
+const inB = (p) => p[0] >= QB.x0 && p[0] <= QB.x1 && p[2] >= QB.z0 && p[2] <= QB.z1;
 ok(QUARTEL_ZONES.every((z) => inB(z.pos)) && QUARTEL_SPAWNS.every((s) => inB(s.pos)), 'zonas e spawns dentro do QUARTEL_BOUNDS');
 ok(QUARTEL_SPAWNS.length >= QUARTEL_MAX, 'spawns pra pelo menos 3 porquinhos');
 for (const L of [PLAY_MAPS, X1_MAPS, BOMB_MAPS, INV_MAPS, SURVIVAL_PLAY_MAPS]) if (L.includes(map)) ok(false, 'Quartel vazou pra uma lista de partida');

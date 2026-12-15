@@ -139,7 +139,7 @@ function paintPrompt() {
 const ZONE_COLORS = { coreto: '#E7B043', estande: '#B5523E', x1: '#7B3FA0', brecho: '#8CCBEF', arsenal: '#C89358', mural: '#7F9142', cantina: '#E7B043', telao: '#8CCBEF', embarque: '#B5523E' };
 function paintMap() {
   const cv = $('qMap'); if (!cv) return; const g = cv.getContext('2d'); const W = cv.width, Hh = cv.height;
-  const B = QUARTEL_BOUNDS, sx = (W - 16) / (B.x1 - B.x0), sz = (Hh - 16) / (B.z1 - B.z0), s = Math.min(sx, sz);
+  const B0 = QUARTEL_BOUNDS, B = { x0: B0.x0 ?? B0.minX, x1: B0.x1 ?? B0.maxX, z0: B0.z0 ?? B0.minZ, z1: B0.z1 ?? B0.maxZ }, sx = (W - 16) / (B.x1 - B.x0), sz = (Hh - 16) / (B.z1 - B.z0), s = Math.min(sx, sz);
   const X = (x) => 8 + (x - B.x0) * s, Z = (z) => 8 + (z - B.z0) * s;
   g.clearRect(0, 0, W, Hh); g.fillStyle = '#7f9142'; g.strokeStyle = '#3D2412'; g.lineWidth = 3;
   g.beginPath(); g.roundRect ? g.roundRect(4, 4, W - 8, Hh - 8, 12) : g.rect(4, 4, W - 8, Hh - 8); g.fill(); g.stroke();
@@ -246,7 +246,17 @@ function buildTelao() {
     m.position.set(z.pos[0], (z.pos[1] || 0) + 3.0, z.pos[2] - 2.15); m.rotation.y = z.facing || 0; m.name = 'quartel-telao-screen'; m.userData.own = true;
     H.scene.add(m); Q.telao = m;
   }
-  drawTelao(null); refreshRank();
+  drawTelao(null); refreshRank(); paintBoard();
+}
+// quadro do Embarque (malha 'quartel-embarque-board' do mapa): placa fixa com o que fazer ali
+function paintBoard() {
+  const b = H.scene.getObjectByName('quartel-embarque-board'); if (!b || !b.isMesh) return;
+  const cv = document.createElement('canvas'); cv.width = 512; cv.height = 256; const g = cv.getContext('2d');
+  g.fillStyle = '#FFF4DA'; g.fillRect(0, 0, 512, 256); g.strokeStyle = '#3D2412'; g.lineWidth = 10; g.strokeRect(5, 5, 502, 246);
+  g.fillStyle = '#B5523E'; g.font = '700 56px Fredoka, system-ui, sans-serif'; g.textAlign = 'center'; g.fillText('EMBARQUE', 256, 92);
+  g.fillStyle = '#3D2412'; g.font = '600 30px Fredoka, system-ui, sans-serif'; g.fillText('escolha o modo e marque Pronto', 256, 150); g.fillText('a galera pronta vai junto · E', 256, 200);
+  const tex = new THREE.CanvasTexture(cv); if ('colorSpace' in tex) tex.colorSpace = THREE.SRGBColorSpace;
+  b.material = new THREE.MeshBasicMaterial({ map: tex, toneMapped: false });
 }
 function refreshRank() { Q.rankT = 60; loadRank('all', 'kills').then((rows) => { if (Q.on) drawTelao(rows || []); }).catch(() => { if (Q.on) drawTelao([]); }); }
 
