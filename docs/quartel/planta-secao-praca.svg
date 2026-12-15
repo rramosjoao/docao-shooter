@@ -1,0 +1,145 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="800" height="448" viewBox="0 0 800 448" font-family="DejaVu Sans, Helvetica, Arial, sans-serif">
+<rect width="800" height="448" fill="#f4f1ea"/>
+<text x="12" y="22" font-size="16" font-weight="700" fill="#222">Quartel do Docão (hub social) — Praça e coreto</text>
+<text x="790" y="22" font-size="10" fill="#666" text-anchor="end">wireframe · 1 m = 1 un. · olho 1.6 m</text>
+<rect x="10" y="32" width="355" height="406" fill="#fbfaf6" stroke="#222" stroke-width="1.4"/>
+<text x="18" y="48" font-size="11" font-weight="700" fill="#222">PLANTA · recorte 41×41 m</text>
+<text x="357" y="48" font-size="10" fill="#222" text-anchor="end">↑ N = +Z</text>
+<clipPath id="cp10782"><rect x="46" y="80.5" width="309" height="309"/></clipPath>
+<g clip-path="url(#cp10782)">
+<line x1="49.8" y1="80.5" x2="49.8" y2="389.5" stroke="#e4dfd4" stroke-width="0.5"/>
+<line x1="87.5" y1="80.5" x2="87.5" y2="389.5" stroke="#e4dfd4" stroke-width="0.5"/>
+<line x1="125.1" y1="80.5" x2="125.1" y2="389.5" stroke="#e4dfd4" stroke-width="0.5"/>
+<line x1="162.8" y1="80.5" x2="162.8" y2="389.5" stroke="#e4dfd4" stroke-width="0.5"/>
+<line x1="200.5" y1="80.5" x2="200.5" y2="389.5" stroke="#cfc8b8" stroke-width="1"/>
+<line x1="238.2" y1="80.5" x2="238.2" y2="389.5" stroke="#e4dfd4" stroke-width="0.5"/>
+<line x1="275.9" y1="80.5" x2="275.9" y2="389.5" stroke="#e4dfd4" stroke-width="0.5"/>
+<line x1="313.5" y1="80.5" x2="313.5" y2="389.5" stroke="#e4dfd4" stroke-width="0.5"/>
+<line x1="351.2" y1="80.5" x2="351.2" y2="389.5" stroke="#e4dfd4" stroke-width="0.5"/>
+<line x1="46" y1="385.7" x2="355" y2="385.7" stroke="#e4dfd4" stroke-width="0.5"/>
+<line x1="46" y1="348" x2="355" y2="348" stroke="#e4dfd4" stroke-width="0.5"/>
+<line x1="46" y1="310.4" x2="355" y2="310.4" stroke="#e4dfd4" stroke-width="0.5"/>
+<line x1="46" y1="272.7" x2="355" y2="272.7" stroke="#e4dfd4" stroke-width="0.5"/>
+<line x1="46" y1="235" x2="355" y2="235" stroke="#cfc8b8" stroke-width="1"/>
+<line x1="46" y1="197.3" x2="355" y2="197.3" stroke="#e4dfd4" stroke-width="0.5"/>
+<line x1="46" y1="159.6" x2="355" y2="159.6" stroke="#e4dfd4" stroke-width="0.5"/>
+<line x1="46" y1="122" x2="355" y2="122" stroke="#e4dfd4" stroke-width="0.5"/>
+<line x1="46" y1="84.3" x2="355" y2="84.3" stroke="#e4dfd4" stroke-width="0.5"/>
+<rect x="102.5" y="137" width="196" height="196" fill="#eee" fill-opacity="0.5" stroke="#888" stroke-width="0.8" stroke-dasharray="5 4"/>
+<text x="200.5" y="235" font-size="9" fill="#555" text-anchor="middle">Praça</text>
+<rect x="-116" y="-25" width="135.7" height="7.5" fill="#eee" fill-opacity="0.5" stroke="#888" stroke-width="0.8" stroke-dasharray="5 4"/>
+<text x="-48.2" y="-21.2" font-size="9" fill="#555" text-anchor="middle">Alvos (placeholder)</text>
+<rect x="-161.3" y="461.1" width="226.1" height="75.4" fill="#eee" fill-opacity="0.5" stroke="#888" stroke-width="0.8" stroke-dasharray="5 4"/>
+<text x="-48.2" y="498.8" font-size="9" fill="#555" text-anchor="middle">Água (decal)</text>
+<rect x="193" y="276.5" width="15.1" height="15.1" fill="#eee" fill-opacity="0.5" stroke="#888" stroke-width="0.8" stroke-dasharray="5 4"/>
+<text x="200.5" y="284" font-size="9" fill="#555" text-anchor="middle">Interação: Coreto</text>
+<rect x="-55.7" y="91.8" width="15.1" height="15.1" fill="#eee" fill-opacity="0.5" stroke="#888" stroke-width="0.8" stroke-dasharray="5 4"/>
+<text x="-48.2" y="99.3" font-size="9" fill="#555" text-anchor="middle">Interação: Estande de Tiro</text>
+<rect x="193" y="73" width="15.1" height="15.1" fill="#eee" fill-opacity="0.5" stroke="#888" stroke-width="0.8" stroke-dasharray="5 4"/>
+<text x="200.5" y="80.5" font-size="9" fill="#555" text-anchor="middle">Interação: Arena X1</text>
+<rect x="426.6" y="42.8" width="15.1" height="15.1" fill="#eee" fill-opacity="0.5" stroke="#888" stroke-width="0.8" stroke-dasharray="5 4"/>
+<text x="434.1" y="50.4" font-size="9" fill="#555" text-anchor="middle">Interação: Brechó</text>
+<rect x="430.4" y="227.5" width="15.1" height="15.1" fill="#eee" fill-opacity="0.5" stroke="#888" stroke-width="0.8" stroke-dasharray="5 4"/>
+<text x="437.9" y="235" font-size="9" fill="#555" text-anchor="middle">Interação: Arsenal</text>
+<rect x="373.8" y="355.6" width="15.1" height="15.1" fill="#eee" fill-opacity="0.5" stroke="#888" stroke-width="0.8" stroke-dasharray="5 4"/>
+<text x="381.4" y="363.1" font-size="9" fill="#555" text-anchor="middle">Interação: Mural</text>
+<rect x="-14.3" y="235" width="15.1" height="15.1" fill="#eee" fill-opacity="0.5" stroke="#888" stroke-width="0.8" stroke-dasharray="5 4"/>
+<text x="-6.8" y="242.5" font-size="9" fill="#555" text-anchor="middle">Interação: Cantina</text>
+<rect x="193" y="363.1" width="15.1" height="15.1" fill="#eee" fill-opacity="0.5" stroke="#888" stroke-width="0.8" stroke-dasharray="5 4"/>
+<text x="200.5" y="370.7" font-size="9" fill="#555" text-anchor="middle">Interação: Telão</text>
+<rect x="-33.1" y="374.4" width="15.1" height="15.1" fill="#eee" fill-opacity="0.5" stroke="#888" stroke-width="0.8" stroke-dasharray="5 4"/>
+<text x="-25.6" y="382" font-size="9" fill="#555" text-anchor="middle">Interação: Embarque</text>
+<rect x="166.6" y="201.1" width="67.8" height="67.8" fill="#fff" stroke="#111" stroke-width="1.3"/>
+<text x="200.5" y="197.1" font-size="10" font-weight="700" fill="#222" text-anchor="middle">Coreto (praça)</text>
+<circle cx="223.9" cy="179.2" r="5" fill="#2f80ed" stroke="#fff" stroke-width="1"/>
+<text x="231.9" y="182.2" font-size="8" fill="#222">spawn</text>
+<circle cx="256.3" cy="211.6" r="5" fill="#2f80ed" stroke="#fff" stroke-width="1"/>
+<text x="264.3" y="214.6" font-size="8" fill="#222">spawn</text>
+<circle cx="256.3" cy="258.4" r="5" fill="#2f80ed" stroke="#fff" stroke-width="1"/>
+<text x="264.3" y="261.4" font-size="8" fill="#222">spawn</text>
+<circle cx="223.9" cy="290.8" r="5" fill="#2f80ed" stroke="#fff" stroke-width="1"/>
+<text x="231.9" y="293.8" font-size="8" fill="#222">spawn</text>
+<circle cx="177.1" cy="290.8" r="5" fill="#2f80ed" stroke="#fff" stroke-width="1"/>
+<text x="185.1" y="293.8" font-size="8" fill="#222">spawn</text>
+<circle cx="144.7" cy="258.4" r="5" fill="#2f80ed" stroke="#fff" stroke-width="1"/>
+<text x="152.7" y="261.4" font-size="8" fill="#222">spawn</text>
+<circle cx="144.7" cy="211.6" r="5" fill="#2f80ed" stroke="#fff" stroke-width="1"/>
+<text x="152.7" y="214.6" font-size="8" fill="#222">spawn</text>
+<circle cx="177.1" cy="179.2" r="5" fill="#2f80ed" stroke="#fff" stroke-width="1"/>
+<text x="185.1" y="182.2" font-size="8" fill="#222">spawn</text>
+<polygon points="223.1,295.3 78.9,205.4 272.6,132.7" fill="#2f80ed" fill-opacity="0.12" stroke="#2f80ed" stroke-width="1.1"/>
+<polygon points="214.6,272.7 236.7,301.5 216.9,308.9" fill="#2f80ed" stroke="#fff" stroke-width="0.8"/>
+<text x="229.1" y="287.3" font-size="9" font-weight="700" fill="#2f80ed">spawn-sul</text>
+</g>
+<rect x="46" y="80.5" width="309" height="309" fill="none" stroke="#222" stroke-width="1.2"/>
+<text x="200.5" y="77.5" font-size="8" fill="#666" text-anchor="middle">0</text>
+<text x="43" y="238" font-size="8" fill="#666" text-anchor="end">0</text>
+<rect x="46" y="403.5" width="188.4" height="5" fill="#fff" stroke="#222"/><rect x="46" y="403.5" width="94.2" height="5" fill="#222"/>
+<text x="46" y="401.5" font-size="8" fill="#222">0</text>
+<text x="234.4" y="401.5" font-size="8" fill="#222" text-anchor="middle">25 m</text>
+<text x="242.4" y="408.5" font-size="8" fill="#666">grade 5 m</text>
+<rect x="375" y="32" width="415" height="406" fill="#dfe3e8" stroke="#222" stroke-width="1.4"/>
+<clipPath id="cf20840"><rect x="375" y="32" width="415" height="406"/></clipPath>
+<g clip-path="url(#cf20840)">
+<rect x="375" y="247.7" width="415" height="190.3" fill="#e8e4da"/>
+<line x1="375" y1="247.7" x2="790" y2="247.7" stroke="#888" stroke-width="0.8"/>
+<line x1="321.7" y1="253.7" x2="3715.5" y2="298.2" stroke="#9e988e" stroke-width="0.6"/>
+<line x1="343.8" y1="253.3" x2="2645.8" y2="280.3" stroke="#9e988e" stroke-width="0.6"/>
+<line x1="363.5" y1="253" x2="2134.1" y2="271.8" stroke="#9e988e" stroke-width="0.6"/>
+<line x1="380.9" y1="252.7" x2="1834.2" y2="266.8" stroke="#9e988e" stroke-width="0.6"/>
+<line x1="396.6" y1="252.5" x2="1637" y2="263.5" stroke="#9e988e" stroke-width="0.6"/>
+<line x1="410.8" y1="252.2" x2="1497.6" y2="261.2" stroke="#9e988e" stroke-width="0.6"/>
+<line x1="423.6" y1="252" x2="1393.7" y2="259.5" stroke="#9e988e" stroke-width="0.6"/>
+<line x1="435.2" y1="251.8" x2="1313.4" y2="258.1" stroke="#9e988e" stroke-width="0.6"/>
+<line x1="445.9" y1="251.6" x2="1249.4" y2="257.1" stroke="#9e988e" stroke-width="0.6"/>
+<line x1="455.7" y1="251.5" x2="1197.2" y2="256.2" stroke="#9e988e" stroke-width="0.6"/>
+<line x1="464.7" y1="251.3" x2="1153.8" y2="255.5" stroke="#9e988e" stroke-width="0.6"/>
+<path d="M453.9 255.1 L539.6 256.2 L539.8 240.2 L454.2 241.2 Z" fill="#f4f4f4" stroke="#111" stroke-width="1.05" stroke-linejoin="round"/>
+<path d="M539.6 256.2 L542.2 256 L542.4 240.4 L539.8 240.2 Z" fill="#f4f4f4" stroke="#111" stroke-width="1.05" stroke-linejoin="round"/>
+<path d="M369.7 257.9 L457.5 255 L457.7 245.8 L370.2 245.1 Z" fill="#f4f4f4" stroke="#111" stroke-width="1.05" stroke-linejoin="round"/>
+<path d="M474.2 260 L541 256.1 L541 245.6 L474.5 244.6 Z" fill="#f4f4f4" stroke="#111" stroke-width="1.05" stroke-linejoin="round"/>
+<path d="M611.9 249.2 L721.6 249.4 L718.7 249.3 L616.9 249.1 Z" fill="#dedede" stroke="#111" stroke-width="1.05" stroke-linejoin="round"/>
+<path d="M367.6 257.9 L369.7 257.9 L370.2 245.1 L368.1 245.1 Z" fill="#f4f4f4" stroke="#111" stroke-width="1.05" stroke-linejoin="round"/>
+<path d="M612 257.5 L721.8 258.9 L721.6 249.4 L611.9 249.2 Z" fill="#f4f4f4" stroke="#111" stroke-width="1.05" stroke-linejoin="round"/>
+<path d="M609.9 250.8 L722.9 251.3 L722.6 251.3 L610.4 250.8 Z" fill="#dedede" stroke="#111" stroke-width="1.05" stroke-linejoin="round"/>
+<path d="M609.9 257.8 L723.1 259.3 L722.9 251.3 L609.9 250.8 Z" fill="#f4f4f4" stroke="#111" stroke-width="1.05" stroke-linejoin="round"/>
+<path d="M367.2 251.5 L469 252.3 L473.5 252.2 L372.7 251.5 Z" fill="#dedede" stroke="#111" stroke-width="1.05" stroke-linejoin="round"/>
+<path d="M366.9 258 L468.8 260.1 L469 252.3 L367.2 251.5 Z" fill="#f4f4f4" stroke="#111" stroke-width="1.05" stroke-linejoin="round"/>
+<path d="M585.4 251.9 L587.7 251.9 L611.8 250.8 L609.9 250.8 Z" fill="#dedede" stroke="#111" stroke-width="1.05" stroke-linejoin="round"/>
+<path d="M587.7 261.2 L611.8 257.8 L611.8 250.8 L587.7 251.9 Z" fill="#f4f4f4" stroke="#111" stroke-width="1.05" stroke-linejoin="round"/>
+<path d="M468.8 260.1 L473.3 259.8 L473.5 252.2 L469 252.3 Z" fill="#f4f4f4" stroke="#111" stroke-width="1.05" stroke-linejoin="round"/>
+<path d="M471.1 260 L474.2 260 L474.5 244.6 L471.4 244.6 Z" fill="#f4f4f4" stroke="#111" stroke-width="1.05" stroke-linejoin="round"/>
+<path d="M585.4 261.1 L587.7 261.2 L587.7 251.9 L585.4 251.9 Z" fill="#f4f4f4" stroke="#111" stroke-width="1.05" stroke-linejoin="round"/>
+<path d="M735.3 263.9 L735 252.7 L720.4 251.3 L720.6 259.3 Z" fill="#f4f4f4" stroke="#111" stroke-width="1.05" stroke-linejoin="round"/>
+<path d="M735 252.7 L738.5 252.8 L722.9 251.3 L720.4 251.3 Z" fill="#dedede" stroke="#111" stroke-width="1.05" stroke-linejoin="round"/>
+<path d="M584.5 251.9 L640.2 252.2 L640.6 252.2 L585.4 251.9 Z" fill="#dedede" stroke="#111" stroke-width="1.05" stroke-linejoin="round"/>
+<path d="M892.2 261.8 L890.9 237.1 L887.8 237.2 L889.1 261.6 Z" fill="#f4f4f4" stroke="#111" stroke-width="1.05" stroke-linejoin="round"/>
+<path d="M584.5 261.3 L640.3 262.3 L640.2 252.2 L584.5 251.9 Z" fill="#f4f4f4" stroke="#111" stroke-width="1.05" stroke-linejoin="round"/>
+<path d="M640.3 262.3 L640.7 262.2 L640.6 252.2 L640.2 252.2 Z" fill="#f4f4f4" stroke="#111" stroke-width="1.05" stroke-linejoin="round"/>
+<path d="M892.2 261.8 L1057 264.1 L1054.7 235.4 L890.9 237.1 Z" fill="#f4f4f4" stroke="#111" stroke-width="1.05" stroke-linejoin="round"/>
+<path d="M668.9 252.4 L739.1 252.8 L738.5 252.8 L669.1 252.4 Z" fill="#dedede" stroke="#111" stroke-width="1.05" stroke-linejoin="round"/>
+<path d="M669.1 262.9 L739.4 264.2 L739.1 252.8 L668.9 252.4 Z" fill="#f4f4f4" stroke="#111" stroke-width="1.05" stroke-linejoin="round"/>
+<path d="M224.2 262.3 L226.2 230.3 L298.7 226.9 L296.8 265.3 Z" fill="#bdbdbd" stroke="#111" stroke-width="1.05" stroke-linejoin="round"/>
+<path d="M735.3 263.9 L738.8 264 L738.5 252.8 L735 252.7 Z" fill="#f4f4f4" stroke="#111" stroke-width="1.05" stroke-linejoin="round"/>
+<path d="M965.1 266 L964.4 254.5 L951.7 254.2 L952.4 265.1 Z" fill="#f4f4f4" stroke="#111" stroke-width="1.05" stroke-linejoin="round"/>
+<path d="M-142.7 274.1 L-135.5 216.6 L226.2 230.3 L224.2 262.3 Z" fill="#bdbdbd" stroke="#111" stroke-width="1.05" stroke-linejoin="round"/>
+<path d="M964.4 254.5 L1156 255.7 L1131.2 255.3 L951.7 254.2 Z" fill="#dedede" stroke="#111" stroke-width="1.05" stroke-linejoin="round"/>
+<path d="M965.1 266 L1157.4 269.2 L1156 255.7 L964.4 254.5 Z" fill="#f4f4f4" stroke="#111" stroke-width="1.05" stroke-linejoin="round"/>
+<path d="M-135.5 216.6 L-133.9 203.6 L298.7 226.9 L226.2 230.3 Z" fill="#bdbdbd" stroke="#111" stroke-width="1.05" stroke-linejoin="round"/>
+<path d="M-142.7 274.1 L224.2 262.3 L296.8 265.3 L-144.1 285.3 Z" fill="#bdbdbd" stroke="#111" stroke-width="1.05" stroke-linejoin="round"/>
+<path d="M-144.1 285.3 L296.8 265.3 L298.7 226.9 L-133.9 203.6 Z M18.3 277.9 L246.9 267.5 L248.8 235.3 L23.1 228.9 Z" fill="#f4f4f4" stroke="#111" stroke-width="1.05" stroke-linejoin="round" fill-rule="evenodd"/>
+<polygon points="18.3,277.9 246.9,267.5 248.8,235.3 23.1,228.9" fill="none" stroke="#2f80ed" stroke-width="1.6"/>
+<path d="M-142.7 274.1 L-144.1 285.3 L-133.9 203.6 L-135.5 216.6 Z" fill="#bdbdbd" stroke="#111" stroke-width="1.05" stroke-linejoin="round"/>
+<path d="M313.7 322 L849 409.7 L829.1 -33.6 L323.3 113.3 Z" fill="#f4f4f4" stroke="#111" stroke-width="1.05" stroke-linejoin="round"/>
+<path d="M30512.4 1485.2 L4858.5 449.4 L4555.6 25 L30850 -1221.9 Z" fill="#bdbdbd" stroke="#111" stroke-width="1.05" stroke-linejoin="round"/>
+<path d="M26285.8 1485.2 L26238.4 -1221.9 L4555.6 25 L4858.5 449.4 Z" fill="#f4f4f4" stroke="#111" stroke-width="1.05" stroke-linejoin="round"/>
+<path d="M26238.4 -1221.9 L30850 -1221.9 L4555.6 25 Z" fill="#bdbdbd" stroke="#111" stroke-width="1.05" stroke-linejoin="round"/>
+<path d="M26285.8 1485.2 L4858.5 449.4 L30512.4 1485.2 Z" fill="#bdbdbd" stroke="#111" stroke-width="1.05" stroke-linejoin="round"/>
+<path d="M-29846.9 259.9 L-21107 -1406.3 L-29556 -2072.8 Z" fill="#f4f4f4" stroke="#111" stroke-width="1.05" stroke-linejoin="round"/>
+<rect x="431.5" y="49" width="110.6" height="13" fill="#f4f1ea" fill-opacity="0.85" stroke="none"/>
+<text x="486.8" y="59" font-size="9" font-weight="700" fill="#111" text-anchor="middle">Coreto (praça)  3 m</text>
+</g>
+<text x="383" y="48" font-size="11" font-weight="700" fill="#222">ON FOOT · olho 1.6 m · FOV 75°</text>
+<text x="782" y="48" font-size="9" fill="#444" text-anchor="end">[spawn-sul] (3, -8)</text>
+<text x="12" y="442" font-size="8" fill="#666">azul = câmera / porta / loot  ·  grade da planta 5 m  ·  on foot: faces opacas, buraco = abertura do json</text>
+</svg>
