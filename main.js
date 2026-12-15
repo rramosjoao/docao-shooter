@@ -130,6 +130,8 @@ try { document.fonts?.load('700 32px Fredoka'); } catch {}
 import { CLASS_COUNT, clampClassIndex, clampKit, classLoad, compare, defaultKit, familyOf, kitIsDefault, normalizeClasses, pieceBlurb, pieceInfo, piecesOf, resolveWeapon, slotsOf, statBars } from './shared/attachments.js';
 import { fillBench, fillChips, fillSheet } from './classes-ui.js';
 import { createArsenal } from './arsenal-ui.js?v=knife-models';
+import { initQuartel, quartelOn, quartelStart, quartelStop, quartelTick, quartelKey, quartelNet, quartelRetry } from './quartel.js';
+import { QUARTEL, isQuartel } from './shared/quartel.js';
 import { skinChannel, ownedWeaponSkins, equippedWeaponSkin, unlockedKnifeModels } from './shared/arsenal-skins.js?v=knife-models';
 
 const V3 = THREE.Vector3;
@@ -1112,7 +1114,7 @@ let mode = 'dm', teamScore = [0, 0], zone = null, zoneT = 0; // modo de jogo: 'd
 let botDiff = 'ceva'; // dificuldade dos bots (shared/bot-difficulty.js); a preferência entra mais abaixo, quando o menu existe
 let hideS = null, hideBlindEl = null; // Docão Escondido (shared/hide.js): estado da rodada · tela preta dos Caçadores na preparação
 let bombS = null, bombL = null; // Modo Bomba: estado da rodada (shared/bomb.js) e layout do mapa (sites A/B, lados)
-const MODE_OK = (m) => (isHide(m) || m === 'dom' || isArmsRace(m) || m === 'bomb' || isComp(m) || m === 'explore' || m === TRAIN.mode || m === PIT.mode || m === INV.mode || isHistoria(m) || m === 'survival' || isX1(m) || m === GF_MODE || isBR(m) ? m : 'dm');
+const MODE_OK = (m) => (isHide(m) || m === 'dom' || isArmsRace(m) || m === 'bomb' || isComp(m) || m === 'explore' || m === TRAIN.mode || m === PIT.mode || m === INV.mode || isHistoria(m) || m === 'survival' || isX1(m) || m === GF_MODE || isBR(m) || isQuartel(m) ? m : 'dm');
 const brOn = () => isBR(mode) && !!online; // Battle Royale (DOC-17): só online (o solo cria uma sala com bots)
 let brView = null;
 const armsMode = () => isArmsRace(mode);
@@ -5450,7 +5452,7 @@ function updateFP(dt) {
   const revK = p.reloadEnd > gameTime ? clamp(1 - (p.reloadEnd - gameTime) / (w.reload || 1), 0, 1) : -1;
   stepCapataz(dt, { time: gameTime, dual: revOn && !!w.akimbo, on: revOn, reload: revK, reloadKey: p.reloadStartT || 0, ads, inspect: revOn && fp.ins && !fp.ins.out ? Math.min(1, fp.ins.t / INSPECT_DUR) : -1 });
   fp.flashT -= dt; fp.flash.visible = fp.flashT > 0 && !w.revolver && !w.gift; fp.flash.position.set(w.rocket ? 0.04 : 0, w.rocket ? 0.056 : 0.01, w.flashZ); fp.flash.scale.setScalar(w.rocket ? 2.2 : w.scope ? 1.6 : w.spin ? 1.4 : 1).z *= 2; fp.flash.rotation.z = Math.random() * 3;
-  fp.root.visible = p.alive && !scoped() && !p.soul; // com a luneta a arma some; alma sugada: sem arma na mão
+  fp.root.visible = p.alive && !scoped() && !p.soul && !quartelOn(); // Quartel: mão livre, sem arma // com a luneta a arma some; alma sugada: sem arma na mão
   sampleSaberTrail();
   tabletK += (tabletWant - tabletK) * Math.min(1, dt * 7);
   radioK += (radioWant - radioK) * Math.min(1, dt * 7);
@@ -6282,6 +6284,7 @@ function steerHistoriaAim(p, dt) {
 }
 function updatePlayer(dt) {
   const p = player;
+  if (quartelOn()) { mouseDown = false; rightDown = false; utilArm = null; } // Quartel: ninguém atira, mira nem saca granada
   if (p && p.demoForward) keys.KeyW = true;
   if (p && p.demoBlock) rightDown = true;
   // Consome o toque mesmo no ar: segurar Espaço não rearma o pulo ao aterrissar.
@@ -7619,6 +7622,19 @@ arsenalUi = createArsenal($('arsenalApp'), {
   truco: () => { $('modeTruco').click(); openMenuView('match'); },
 });
 arsenalUi.render();
+initQuartel({ // Quartel (hub social): ganchos pro quartel.js (que não enxerga as variáveis daqui)
+  get scene() { return scene; },
+  joinRoom: (code, opts) => joinRoom(code, opts),
+  leave: (silent) => { if (online) leaveOnline(silent); else if (!silent) toMenu(); },
+  freeMouse: () => { deathUnlock = true; releaseLook(); if (document.pointerLockElement) document.exitPointerLock(); },
+  relock: () => { deathUnlock = false; if (state === 'playing') lockPointer(); },
+  flash: (msg) => flashMsg(msg), toast: (msg) => flashMsg(msg),
+  myId: () => (online ? online.myId : 0), myName: () => profile().name,
+  player: () => player, entities: () => entities, currentMap: () => currentMap,
+  startEmote: () => { if (player && player.alive && !emote.on) startEmote(); },
+  send: (o) => { if (online && online.net) online.net.send(o); },
+  groundAt: (x, z) => { try { return groundAt(x, z, 3); } catch (e) { return 0; } },
+});
 buildSkinPicker(); setPreview(selectedSkin); buildPrimaryPickers(); buildSaberColors();
 function paintWeaponThumbs() {
   document.querySelectorAll('.wthumb').forEach((el) => {
@@ -8043,7 +8059,7 @@ function invThumbs() { // Rodízio/Fazenda: renderiza a miniatura só quando o m
 }
 function buildMapGrid() { if (invMenu()) invThumbs(); const g = $('mapGrid'); g.innerHTML = ''; for (const m of mapPool()) g.appendChild(mapCard(m.id)); if (!historiaMenu()) g.appendChild(mapCard('random')); refreshMapUI(); }
 function makeThumbs() { // miniaturas renderizadas da vista aérea, uma por quadro pra não travar o menu
-  const L = MAPS.filter((m) => !m.survivalOnly && !m.thumbUrl && (PLAY_MAPS.includes(m) || !INV_MAPS.includes(m))); // mapa GLB usa a foto (thumbUrl). HOTMILK à Noite e os mapas só da Invasão: miniatura sob demanda
+  const L = MAPS.filter((m) => !m.nonCombat && !m.survivalOnly && !m.thumbUrl && (PLAY_MAPS.includes(m) || !INV_MAPS.includes(m))); // mapa GLB usa a foto (thumbUrl). HOTMILK à Noite e os mapas só da Invasão: miniatura sob demanda
   let i = 0; const next = () => {
     if (i >= L.length) { buildMapGrid(); window.__thumbsReady = true; return; }
     if (state !== 'menu') { setTimeout(next, 500); return; } // miniatura só no menu: no meio da partida ela montava o mapa inteiro num 2º WebGL e travava o quadro
@@ -8535,6 +8551,7 @@ document.addEventListener('keydown', (e) => {
   if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
   if (chatTyping()) { if (e.code === 'Escape') { e.preventDefault(); closeChat(true); } return; }
   if (pitEscQuiet() && (e.code === 'Escape' || e.code === 'KeyP')) { e.preventDefault(); return; }
+  if (state === 'playing' && quartelOn() && quartelKey(e)) { e.preventDefault(); return; } // Quartel: E usa a barraca, Q abre o embarque; teclas de combate não fazem nada
   // Pistoleiro: T recomeça pelo mesmo caminho do botão Reiniciar e do R da chegada.
   // Ctrl/Cmd/Alt ficam com o navegador. Fora do Pistoleiro o T continua abrindo o chat.
   if ((state === 'playing' || state === 'paused') && pitMode() && e.code === 'KeyT') {
@@ -8656,6 +8673,7 @@ function loop() {
     if (emote.on && state === 'playing') stepEmote(dt);
     xiexieSweep();
     if (online) netTick(dt);
+    if (quartelOn()) quartelTick(dt);
     for (const e of entities) if (!e.isPlayer) updateBot(e, dt);
     updateFootsteps(dt);
     if (gasSim && !online) stepGasLocal();
@@ -9821,7 +9839,7 @@ function netEv(ev) { if (online) online.evq.push(ev); }
 // tempo de servidor do que está sendo desenhado agora (interpolação) — vai junto do tiro pra compensação de lag exata
 function renderServerT() {
   const M = online && online.tmap; if (!M || !M.length) return gameTime;
-  const rt = performance.now() / 1000 - INTERP_DELAY;
+  const rt = performance.now() / 1000 - interpDelay();
   for (let i = M.length - 1; i > 0; i--) if (M[i - 1].t <= rt) { const a = M[i - 1], b = M[i], k = clamp((rt - a.t) / Math.max(1e-3, b.t - a.t), 0, 1.2); return a.T + (b.T - a.T) * k; }
   return M[0].T - (M[0].t - rt);
 }
@@ -9883,21 +9901,22 @@ function bindInvite(root) {
   else { native.classList.remove('hidden'); native.onclick = async () => { if (!code()) return; try { await navigator.share({ title: 'Docão Shooter', text: inviteBlurb(code()), url: roomLink(code()) }); } catch (e) { /* cancelou */ } }; }
 }
 
-function joinRoom(code) {
+function joinRoom(code, opts = {}) {
   code = String(code || '').trim().toUpperCase();
   if (!/^[A-Z]{4}$/.test(code)) { $('onlineErr').textContent = 'O código tem 4 letras'; return; }
   if (online) leaveOnline(true);
   initAudio();
   online = { code, myId: 0, hostId: 0, ents: new Map(), evq: [], sendAcc: 0, cfg: null, lobby: null, inMatch: false, status: 'connecting' };
+  if (opts.quartel) online.quartel = true; // instância do Quartel: sem link de sala nem tela de lobby (a vila abre direto)
   online.net = new Net(code, profile(), { onMessage: onNetMessage, onStatus: onNetStatus });
-  history.replaceState(null, '', roomLink(code));
+  if (!opts.quartel) history.replaceState(null, '', roomLink(code));
   $('lobbyCode').textContent = code; fillInvite(code); chatClear(); voiceReset();
   $('lobbyPlayers').innerHTML = ''; $('lobbyStatus').textContent = 'Conectando…'; $('lobbyInfo').textContent = '';
   $('hostCtl').classList.add('hidden'); $('lobbyWait').classList.add('hidden');
-  ['menu', 'onlineModal', 'gameover', 'pause'].forEach((id) => $(id).classList.add('hidden')); $('lobby').classList.remove('hidden');
+  ['menu', 'onlineModal', 'gameover', 'pause'].forEach((id) => $(id).classList.add('hidden')); if (opts.quartel) { $('lobbyStatus').textContent = 'Entrando no Quartel…'; $('lobbyCode').textContent = '…'; } $('lobby').classList.remove('hidden');
 }
 function leaveOnline(silent) {
-  const o = online; if (!o) return; if (brView) brView.stop(); voiceReset(); chatClear(); online = null; o.net.close();
+  const o = online; if (!o) return; quartelStop(); if (brView) brView.stop(); voiceReset(); chatClear(); online = null; o.net.close();
   const u = new URL(location.href); u.searchParams.delete('sala'); history.replaceState(null, '', u.toString());
   $('lobby').classList.add('hidden'); $('netbar').classList.add('hidden'); $('socialHud').classList.add('hidden'); $('overChat').classList.add('hidden');
   if (!silent && state !== 'menu') toMenu(); else if (!silent) $('menu').classList.remove('hidden');
@@ -9905,6 +9924,7 @@ function leaveOnline(silent) {
 }
 function onNetStatus(st, detail) {
   if (!online) return; online.status = st;
+  if (st === 'error' && online.quartel && quartelRetry(online.code, detail)) return; // instância lotou no meio do caminho: tenta a próxima
   if (st === 'error' && /^Sessão expirada/.test(detail || '')) {
     leaveOnline();
     // A sala recusou o token. Só apaga o login se o /api/me também disser 401.
@@ -9927,6 +9947,7 @@ function flashMenuErr(msg) { $('onlineErr').textContent = msg; $('onlineModal').
 function onNetMessage(m) {
   const o = online; if (!o) return;
   switch (m.t) {
+    case 'qparty': case 'qgo': quartelNet(m); break; // Quartel: lista da galera e embarque em grupo
     case 'welcome': o.myId = m.id; o.hostId = m.hostId; o.cfg = m.cfg; voiceReset(); chatSeed(m.chat); chatSetRoom(!m.cfg || m.cfg.chat !== false); chatSetTeam(socialTeam()); sendLoadout(); break;
     case 'lobby': o.lobby = m; o.hostId = m.hostId; o.cfg = m.cfg; renderLobby(); if (o.autoStart && o.myId && o.myId === m.hostId && m.state !== 'playing') { o.autoStart = false; o.net.send({ t: 'start', map: BR.MAP }); } break;
     case 'chat': chatPush(m); break;
@@ -10190,11 +10211,12 @@ function startOnlineMatch(m) {
   showcase.visible = false; $('killfeed').innerHTML = ''; flashMsg(survOn() ? `Survival · ${currentMap.name} · ${SURV.useLabel} usa a loja · E abre porta` : invMode() ? `Invasão 🎃 · ${currentMap.name} · ${KEYS.useLabel} usa poder · ${KEYS.cycleLabel} troca` : x1Mode() ? `X1 · ${currentMap.name} · primeiro a ${X1.KILLS} · ${WEAPONS[x1Gun] ? WEAPONS[x1Gun].short : ''}` : gfLive() ? `Gunfight ${gfS ? gfS.format : ''} · ${currentMap.name} · primeiro a ${GF_TO_WIN}` : `Mapa: ${currentMap.name}`);
   ['menu', 'gameover', 'pause', 'lobby', 'onlineModal'].forEach((id) => $(id).classList.add('hidden')); $('hud').classList.remove('hidden'); $('socialHud').classList.remove('hidden'); $('voiceHud').classList.remove('hidden'); $('overChat').classList.add('hidden');
   $('netbar').classList.remove('hidden'); $('netRoom').textContent = 'Sala ' + o.code;
+  if (isQuartel(m.mode)) { quartelStart(); $('netRoom').textContent = 'Quartel'; } else quartelStop(); // Quartel: HUD próprio, sem arma
   camera.clearViewOffset(); state = 'playing'; prewarmShaders(); if (o.net) o.net.send({ t: 'prof', dance: myDance() }); if ($('teamPick').classList.contains('hidden')) lockPointer(); // escolhendo time: mouse livre pros botões
 }
 function netTick(dt) {
   const o = online; if (!o || !o.inMatch || !player) return;
-  o.sendAcc += dt; if (o.sendAcc < 1 / SEND_HZ) return; o.sendAcc = 0;
+  o.sendAcc += dt; if (o.sendAcc < 1 / (quartelOn() ? QUARTEL.SEND_HZ : SEND_HZ)) return; o.sendAcc = 0; // Quartel: 10 Hz
   const p = player, msg = { t: 'u', sq: p.sq, y: +p.yaw.toFixed(3), pi: +p.pitch.toFixed(3), c: +p.crouch.toFixed(3), g: p.onGround ? 1 : 0, w: p.weapon, pg: o.net.ping, dn: emote.on ? myDance() : '' };
   if (p.alive) { msg.p = v3a(p.pos); msg.v = v3a(p.vel); }
   if ((survOn() || brDuoOn()) && keys[DOWNED.key] && p.alive && !p.down) msg.rh = 1;
@@ -10203,9 +10225,10 @@ function netTick(dt) {
   o.net.send(msg);
   $('netPing').textContent = o.net.ping + ' ms';
 }
+const interpDelay = () => (quartelOn() ? QUARTEL.INTERP : INTERP_DELAY); // Quartel manda a 10 Hz: atraso maior pra sempre ter 2 pacotes
 function interpRemote(e) {
   const B = e.buf; if (!B.length) return;
-  const rt = performance.now() / 1000 - INTERP_DELAY;
+  const rt = performance.now() / 1000 - interpDelay();
   while (B.length > 2 && B[1].t <= rt) B.shift();
   let a = B[0], b = B[1] || B[0];
   const k = b === a ? 1 : clamp((rt - a.t) / (b.t - a.t), 0, 1.2); // extrapola no máximo 20% se o pacote atrasar
@@ -10340,7 +10363,7 @@ function netEvent(ev) {
     else if (brOn()) { e.primary = prim; e.secondary = PISTOL; e.melee = KNIFE; e.slots = [prim, PISTOL, KNIFE]; e.mag = WEAPONS.map((x) => x.mag); e.reserve = WEAPONS.map((x) => x.reserve); resetDrums(e); e.reloadEnd = 0; e.switchEnd = 0; e.nades = 0; e.smokeNades = 0; e.stunNades = 0; e.stunUntil = 0; e.flashUntil = 0; resetShield(e); setWeapon(e, prim); }
     else { e.primary = prim; e.secondary = e.secondary ?? PISTOL; e.melee = e.melee ?? KNIFE; e.slots = [prim, e.secondary, e.melee]; e.mag = WEAPONS.map((x) => x.mag); e.reserve = WEAPONS.map((x) => x.reserve); resetDrums(e); e.reloadEnd = 0; e.switchEnd = 0; e.nades = NADE.spawnWith; e.smokeNades = clientPower('smoke') ? 1 : 0; e.stunNades = clientPower('stun') ? SHOCK.spawnWith : 0; e.stunUntil = 0; e.mgSpin = 0; e.mgHeat = 0; e.mgHot = false; e.mgWant = false; e.mgFiring = false; e.mgSpinOn = false; resetShield(e); setWeapon(e, prim); }
     if (e === player) { keys.Space = false; eggSplatUntil = 0; player.sq = sq; player.yaw = yaw + Math.PI; player.pitch = 0; player.flinch = null; player.respawnAt = Infinity; player.onGround = true; $('stamp').classList.remove('show'); $('teamPick').classList.add('hidden'); if (brOn()) player.onGround = false; if (!x1Mode() && !armsMode() && !survOn() && !compOn() && !gfLive() && !brOn()) { player.nextPrimary = prim; const handLoad = clampLoadout(prim, selectedSecondary, selectedMelee, activeWeapons()); player.secondary = handLoad.secondary; player.melee = handLoad.melee; player.slots = [prim, player.secondary, player.melee]; player.kit = kitsNow().kits; for (const i of player.slots) player.mag[i] = gunOf(player, i).mag; spawnedClass = classIndex; const hand = pauseSwapWeapon >= 0 && player.slots.includes(pauseSwapWeapon) ? pauseSwapWeapon : spawnHold === 'melee' ? player.melee : spawnHold === 'secondary' ? player.secondary : prim; if (player.slots.includes(hand)) setWeapon(player, hand); } onPlayerRespawn(); if (pauseSwapQuiet()) { flashMsg('Nasceu de novo com o equipamento novo'); pauseSwapWeapon = -1; pauseSwapUntil = performance.now() + 800; if (state === 'paused') resume(); } }
-    else { e.yaw = yaw; e.model.group.visible = true; e.model.group.scale.set(1, 1, 1); e.buf = [{ t: performance.now() / 1000 - INTERP_DELAY, x: pos[0], y: pos[1], z: pos[2], yaw }]; }
+    else { e.yaw = yaw; e.model.group.visible = true; e.model.group.scale.set(1, 1, 1); e.buf = [{ t: performance.now() / 1000 - interpDelay(), x: pos[0], y: pos[1], z: pos[2], yaw }]; }
   } else if (k === 'pk') { const p = pickups[ev[1]]; if (p) { p.active = !!ev[2]; p.mesh.visible = p.active; } }
   else if (k === 'sk') { const [, pid, oid, op, vel] = ev; const owner = entOf(oid); spawnShock({ net: true, pid, owner, pos: a3v(op), vel: a3v(vel) }); if (oid !== o.myId && owner) at3(owner.pos, () => sfx.toss(distVol(owner.pos))); } // pau de choque lançado
   else if (k === 'sx') { const s = shocks.find((x) => x.pid === ev[1]); if (s) { s.wait = false; stickShock(s, { x: ev[2][0], y: ev[2][1], z: ev[2][2] }, { x: ev[3][0], y: ev[3][1], z: ev[3][2] }); } } // fincou (posição do servidor)

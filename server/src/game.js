@@ -104,6 +104,7 @@ export class Game {
     const variant = cfg.variant === 'survival' || cfg.mode === 'survival' || cfg.survival === true || cfg.survival === 1 || isSurvival(cfg.surv) ? 'survival' : '';
     this.cfg = { code: cfg.code, map: cfg.map || 'arena', max: clamp(cfg.max | 0 || 6, 2, MAX_PLAYERS), fillBots: cfg.fillBots !== false, botDiff: normBotDiff(cfg.botDiff), mode: MODE_OK(cfg.mode), side: normSide(cfg.side), variant, surv: variant === 'survival' ? 'survival' : normSurv(cfg.surv), time: normTime(cfg.time), chat: cfg.chat !== false, weapons: normWeapons(cfg.weapons), powers: normPowers(cfg.powers), elo: cfg.elo === true, invDiff: normInvDiff(cfg.invDiff), squad: normSquad(cfg.squad) };
     applyHistoriaLock(this.cfg);
+    if (cfg.expect > 0 && !isQuartel(this.cfg.mode)) this.cfg.expect = clamp(cfg.expect | 0, 1, MAX_PLAYERS); // sala do Embarque do Quartel: começa sozinha quando a galera toda chegar
     if (this.cfg.mode === COMP.mode) { this.cfg.side = normSide(cfg.side); this.cfg.max = this.cfg.side * 2; this.cfg.fillBots = false; if (!BOMB_MAPS.some((x) => x.id === this.cfg.map)) this.cfg.map = 'rodizio'; }
     this.lockElo();
     if (isX1(this.cfg.mode)) { this.cfg.max = X1.MAX; this.cfg.map = 'random'; }
@@ -201,8 +202,8 @@ export class Game {
   welcome(e) {
     this.syncClock(); if (this.state === 'playing') this.io.startLoop(); // o loop para quando o último humano sai: volta ao entrar/reconectar
     const fresh = !!e.arrived; e.arrived = false;
-    if (this.quartelMode && this.state !== 'playing') { this.state = 'lobby'; this.startMatch(QUARTEL.MAP); this.io.startLoop(); } // Quartel não tem lobby: a vila já está aberta
     this.io.send(e.id, { t: 'welcome', id: e.id, token: e.token, code: this.cfg.code, hostId: this.hostId, cfg: this.cfg, state: this.state, maps: MAPS.map((m) => [m.id, m.name]), chat: this.chatLog });
+    if (this.quartelMode && this.state !== 'playing') { this.state = 'lobby'; this.startMatch(QUARTEL.MAP); this.io.startLoop(); } // Quartel não tem lobby: a vila já está aberta (depois do welcome, pro cliente já saber o próprio id)
     if (this.state === 'lobby') this.sendLobby();
     else {
       this.io.send(e.id, this.startMsg());
@@ -215,6 +216,7 @@ export class Game {
     e.cameBack = false;
     this.sendVoices();
     if (this.quartelMode) this.quartelParty();
+    else if (this.cfg.expect && this.state === 'lobby' && this.humans().length >= this.cfg.expect) { this.cfg.expect = 0; this.onMessage(this.hostId, { t: 'start' }); } // Embarque: todo mundo que estava pronto chegou → já começa
   }
   leave(id) {
     const e = this.ents.get(id); if (!e) return;

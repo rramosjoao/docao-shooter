@@ -63,6 +63,7 @@ if (ga) { // os dois entram de fato na mesma sala
   await until(() => w1 && w2, 5000); await wait(300);
   const info = await (await fetch(HTTP + '/api/rooms/' + ga.code)).json();
   ok(info.players === 2, 'A e B dentro da mesma sala de partida (' + info.players + ' jogadores)');
+  ok(info.state === 'playing', 'a sala do embarque começa sozinha quando os 2 chegam (' + info.state + ')');
   r1.close(); r2.close();
 }
 // sala do quartel não pode ser criada pela rota normal

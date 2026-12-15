@@ -80,7 +80,7 @@ export const embarqueMode = (id) => EMBARQUE_MODES.find((m) => m.id === id) || n
 // corpo do POST /api/rooms (mesma rota do menu) pra sala da galera; bots completam a sala
 export function embarqueRoom(modeId, n = 1) {
   const m = embarqueMode(modeId) || EMBARQUE_MODES[0];
-  return { mode: m.id, map: m.id === 'br' ? 'br-pururuca' : 'random', max: Math.max(m.max, n | 0), fillBots: true, botDiff: 'medio', fromQuartel: true };
+  return { mode: m.id, map: m.id === 'br' ? 'br-pururuca' : 'random', max: Math.max(m.max, n | 0), fillBots: true, botDiff: 'medio', expect: Math.max(1, n | 0), fromQuartel: true };
 }
 // members: [{ id, ready }] (ready = id do modo ou '') → { modo: [ids] }
 export function readyGroups(members) {

@@ -40,7 +40,7 @@ export function addQuartel(MAPS, kit) {
   for (const z of QUARTEL_ZONES) {
     if (z.id === 'coreto') continue;
     const [x, , zz] = z.pos;
-    if (z.id === 'telao') { boxes.push(B(x - 6, zz - 2.6, x + 6, zz - 2.2, 5.5, C.wood2), B(x - 0.3, zz - 2.2, x + 0.3, zz - 1.6, 1.2, C.wood)); continue; }
+    if (z.id === 'telao') { boxes.push(B(x - 6, zz - 2.6, x + 6, zz - 2.2, 5.5, C.wood2)); continue; }
     if (z.id === 'embarque') { boxes.push(B(x - 4.4, zz + 2.2, x - 3.6, zz + 3, 4, C.wood2), B(x + 3.6, zz + 2.2, x + 4.4, zz + 3, 4, C.wood2), B(x - 4.4, zz + 2.2, x + 4.4, zz + 3, 0.6, C.roof, 4)); continue; }
     // barraca: parede dos fundos virada pra praça
     const dx = Math.sign(-x) || 0, dz = Math.sign(-zz) || 0;
