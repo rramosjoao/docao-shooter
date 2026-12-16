@@ -19,8 +19,10 @@ export const vinilFitK = () => VINIL_HEAD_TOP / VINIL_OLD_TOP;
 let _eyeY = 1.52;
 export const vinilEyeY = () => _eyeY;
 
-const FADE = 0.22;
-const CLIPS = ['idle', 'walk', 'run', 'dance', 'reload'];
+const FADE = 0.2;
+const CLIPS = ['idle', 'walk', 'run', 'dance', 'reload', 'crouch_walk'];
+const CROUCH_LIFT = 0.04;
+const CROUCH_FRAME = 0;
 
 export function makeVinilDoll() {
   const g = new THREE.Group();
@@ -41,7 +43,7 @@ export function makeVinilDoll() {
     vinil: true,
     rigid: false,
     rigged: false,
-    tickVinil(dt, speed) { tick(model, dt, speed || 0); },
+    tickVinil(dt, speed, crouch) { tick(model, dt, speed || 0, crouch || 0); },
     vinilToggleDance() { if (model._act) model._act.dance = !model._act.dance; },
     vinilReload() { if (model._act) model._act.reload = true; },
     vinilShot() { if (model._act) model._act.kick = 1; },
@@ -100,6 +102,10 @@ function load(model, fit) {
       model.rigged = true;
       model.group.userData.rigged = true;
       model.group.userData.ready = true;
+      model._source = root;
+      model._fitPose = { x: fit.position.x, y: fit.position.y, z: fit.position.z, s: fit.scale.x };
+      fit.userData.groundY = fit.position.y;
+      rememberSource(model);
       const head = bones.mixamorigHead;
       const spots = attachmentSpots(mesh);
       if (head) {
@@ -186,15 +192,17 @@ function vertexRange(mesh) {
   return { minY, minX, maxX, minZ, maxZ, crown };
 }
 
-function tick(model, dt, speed) {
+function tick(model, dt, speed, crouch) {
   const mixer = model._mixer;
   const actions = model._actions;
   const act = model._act;
   if (!mixer || !actions || !act) return;
   const step = Math.max(0, Math.min(0.05, dt || 0));
+  act.clock = (act.clock || 0) + step;
   const want = Math.min(1, speed / 4.5);
   act.speed += (want - act.speed) * (1 - Math.exp(-8 * step));
-  if (act.dance && speed > 0.8) act.dance = false;
+  const low = (crouch || 0) > 0.45;
+  if (act.dance && (speed > 0.8 || low)) act.dance = false;
   if (act.reload) {
     act.reloadT = (act.reloadT || 0) + step;
     if (act.reloadT >= 3.2) { act.reload = false; act.reloadT = 0; act.name = ''; }
@@ -202,11 +210,16 @@ function tick(model, dt, speed) {
   let name = 'idle';
   let timeScale = 1;
   let once = false;
+  let holdCrouch = false;
   if (act.reload) {
     name = 'reload';
     once = true;
   } else if (act.dance) {
     name = 'dance';
+  } else if (low) {
+    name = 'crouch_walk';
+    if (speed > 0.28) timeScale = Math.min(1.35, Math.max(0.75, speed / 1.7));
+    else { timeScale = 0; holdCrouch = true; }
   } else if (speed > 5.4) {
     name = 'run';
     timeScale = Math.min(1.45, Math.max(0.85, speed / 5.6));
@@ -215,8 +228,19 @@ function tick(model, dt, speed) {
     timeScale = Math.min(1.35, Math.max(0.8, speed / 4.2));
   }
   fadeTo(model, name, { once, timeScale });
-  model.group.userData.clip = name;
+  model.group.userData.clip = holdCrouch ? 'crouch_idle' : name;
   mixer.update(step);
+  if (holdCrouch && actions.crouch_walk) {
+    actions.crouch_walk.time = CROUCH_FRAME;
+    const spine = model._bones && (model._bones.mixamorigSpine1 || model._bones.mixamorigSpine);
+    if (spine) spine.rotation.x += Math.sin(act.clock * 1.8) * 0.035;
+  }
+  const fit = model.group.children[0];
+  if (fit && fit.userData.groundY != null) {
+    const lift = name === 'crouch_walk' ? CROUCH_LIFT : 0;
+    act.lift = (act.lift || 0) + (lift - (act.lift || 0)) * (1 - Math.exp(-10 * step));
+    fit.position.y = fit.userData.groundY + act.lift;
+  }
   if (act.kick > 0) {
     act.kick = Math.max(0, act.kick - step * 7);
     model.group.rotation.x -= act.kick * 0.22;
@@ -282,6 +306,158 @@ function attachmentSpots(mesh) {
     return acc.applyMatrix4(toWorld);
   };
   return { face: band(facePts, (p) => p.z, new THREE.Vector3(0, 0.08, -0.1)) };
+}
+
+let sourceModel = null;
+let showcase = null;
+
+function rememberSource(model) {
+  sourceModel = model;
+  sourceModel._template = cloneSkinned(model._source);
+}
+
+function cloneSkinned(source) {
+  const srcNodes = [];
+  const dstNodes = [];
+  const cloned = source.clone(true);
+  source.traverse((node) => srcNodes.push(node));
+  cloned.traverse((node) => dstNodes.push(node));
+  const cloneOf = new Map();
+  for (let i = 0; i < srcNodes.length; i++) cloneOf.set(srcNodes[i], dstNodes[i]);
+  const sourceOf = new Map();
+  for (let i = 0; i < srcNodes.length; i++) sourceOf.set(dstNodes[i], srcNodes[i]);
+  cloned.traverse((node) => {
+    if (!node.isSkinnedMesh) return;
+    const src = sourceOf.get(node);
+    const bones = src.skeleton.bones.map((bone) => cloneOf.get(bone));
+    const inverses = src.skeleton.boneInverses.map((m) => m.clone());
+    node.bind(new THREE.Skeleton(bones, inverses), src.bindMatrix.clone());
+    node.frustumCulled = false;
+  });
+  return cloned;
+}
+
+const SHOWCASE = [
+  { id: 'parado', clip: 'idle', x: -6, z: 4.6 },
+  { id: 'andando', clip: 'walk', x: -2.8, z: 4.6, patrol: true },
+  { id: 'agachado', clip: 'crouch_walk', x: 0.2, z: 4.6 },
+  { id: 'dancando', clip: 'dance', x: 3.2, z: 4.6 },
+  { id: 'recarregando', clip: 'reload', x: 6.2, z: 4.6 },
+];
+
+export function hideVinilShowcase() {
+  if (showcase && showcase.parent) showcase.parent.remove(showcase);
+}
+
+export function tickVinilShowcase(scene, dt) {
+  if (!FLAG || !scene || !sourceModel || !sourceModel._template || !sourceModel._fitPose) return;
+  if (!showcase) showcase = buildShowcase();
+  if (showcase.parent !== scene) scene.add(showcase);
+  const step = Math.max(0, Math.min(0.05, dt || 0));
+  for (const npc of showcase.userData.npcs) stepShowcase(npc, step);
+}
+
+function buildShowcase() {
+  const root = new THREE.Group();
+  root.name = 'docao-vitrine';
+  const pose = sourceModel._fitPose;
+  const npcs = [];
+  for (const spec of SHOWCASE) {
+    const group = new THREE.Group();
+    group.name = 'docao-vitrine-' + spec.id;
+    group.position.set(spec.x, 0, spec.z);
+    const fit = new THREE.Group();
+    fit.scale.setScalar(pose.s);
+    fit.position.set(pose.x, pose.y + (spec.clip === 'crouch_walk' ? CROUCH_LIFT : 0), pose.z);
+    group.add(fit);
+    const body = cloneSkinned(sourceModel._template);
+    fit.add(body);
+    const mesh = findSkin(body);
+    const mixer = new THREE.AnimationMixer(body);
+    const actions = {};
+    for (const action of Object.values(sourceModel._actions || {})) {
+      const clip = action.getClip();
+      actions[clip.name] = mixer.clipAction(clip);
+    }
+    group.updateMatrixWorld(true);
+    const head = findBone(body, 'mixamorigHead');
+    let face = null;
+    if (head && mesh) {
+      try {
+        const spot = attachmentSpots(mesh);
+        face = attachVinilFace(head, mesh.material.map);
+        const faceQ = new THREE.Quaternion();
+        group.rotation.y = 0;
+        group.updateMatrixWorld(true);
+        group.getWorldQuaternion(faceQ);
+        putOnBone(face.mesh, head, spot.face, 1, faceQ);
+        face.mesh.scale.set(168, 168, 52);
+      } catch (e) { face = null; }
+    }
+    const action = actions[spec.clip] || actions.idle;
+    if (action) {
+      action.enabled = true;
+      action.setLoop(spec.clip === 'reload' ? THREE.LoopOnce : THREE.LoopRepeat, spec.clip === 'reload' ? 1 : Infinity);
+      action.clampWhenFinished = spec.clip === 'reload';
+      action.play();
+    }
+    if (spec.clip === 'crouch_walk' && action) action.timeScale = 0.9;
+    root.add(group);
+    npcs.push({ spec, group, fit, body, mesh, mixer, actions, action, face, mode: 'play', pause: 0, clock: Math.random() * 4 });
+  }
+  root.userData.npcs = npcs;
+  return root;
+}
+
+function findSkin(root) {
+  let mesh = null;
+  root.traverse((o) => { if (!mesh && o.isSkinnedMesh) mesh = o; });
+  return mesh;
+}
+
+function findBone(root, name) {
+  let bone = null;
+  root.traverse((o) => { if (!bone && o.name === name) bone = o; });
+  return bone;
+}
+
+function stepShowcase(npc, dt) {
+  npc.clock += dt;
+  const spec = npc.spec;
+  if (spec.patrol) {
+    const span = 4;
+    const phase = npc.clock * 0.55;
+    const along = Math.sin(phase);
+    npc.group.position.z = spec.z + along * (span * 0.5);
+    npc.group.rotation.y = Math.cos(phase) >= 0 ? 0 : Math.PI;
+  }
+  if (spec.clip === 'reload') {
+    const play = npc.actions.reload;
+    const idle = npc.actions.idle;
+    if (npc.mode === 'play') {
+      if (play && play.time >= Math.max(0.2, play.getClip().duration - 0.05)) {
+        npc.mode = 'pause';
+        npc.pause = 0;
+        if (idle) { idle.reset().play(); if (play) play.crossFadeTo(idle, 0.2, false); }
+      }
+    } else {
+      npc.pause += dt;
+      if (npc.pause >= 1.5 && play) {
+        npc.mode = 'play';
+        play.reset();
+        play.setLoop(THREE.LoopOnce, 1);
+        play.clampWhenFinished = true;
+        play.play();
+        if (idle) idle.crossFadeTo(play, 0.2, false);
+      }
+    }
+  }
+  if (npc.mixer) npc.mixer.update(dt);
+  if (spec.clip === 'crouch_walk') {
+    const spine = findBone(npc.body, 'mixamorigSpine1');
+    if (spine) spine.rotation.x += Math.sin(npc.clock * 1.8) * 0.02;
+  }
+  if (npc.face) applyVinilFace(npc.face, vinilFaceName());
 }
 
 function putOnBone(obj, bone, spot, scalar, worldQuat) {

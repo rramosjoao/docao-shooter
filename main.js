@@ -131,7 +131,7 @@ import { CLASS_COUNT, clampClassIndex, clampKit, classLoad, compare, defaultKit,
 import { fillBench, fillChips, fillSheet } from './classes-ui.js';
 import { createArsenal } from './arsenal-ui.js?v=knife-models';
 import { initQuartel, quartelOn, quartelPanelOpen, quartelStart, quartelStop, quartelTick, quartelKey, quartelNet, quartelRetry } from './quartel.js';
-import { vinilDollOn, makeVinilDoll, vinilEyeY, vinilFitK } from './vinil-doll.js';
+import { vinilDollOn, makeVinilDoll, vinilEyeY, vinilFitK, tickVinilShowcase, hideVinilShowcase } from './vinil-doll.js';
 import { createVinilFp } from './vinil-fp.js';
 import { QUARTEL, isQuartel } from './shared/quartel.js';
 import { skinChannel, ownedWeaponSkins, equippedWeaponSkin, unlockedKnifeModels } from './shared/arsenal-skins.js?v=knife-models';
@@ -12754,11 +12754,12 @@ function quartelThirdPerson(p, dt) {
   if (vinilDollOn() && qCam.fp) { // primeira pessoa só do vinil: olho do boneco, corpo escondido, pistola na mão
     m.group.visible = false;
     const speed = Math.hypot(p.vel.x, p.vel.z);
-    camera.position.set(p.pos.x, p.pos.y + vinilEyeY(), p.pos.z);
+    camera.position.set(p.pos.x, p.pos.y + vinilEyeY() * stanceScale(p.crouch || 0), p.pos.z);
     camera.rotation.set(p.pitch, p.yaw, 0);
     showVinilFp();
     vinilHands.tick(dt, speed, p.crouch || 0);
-    if (m.tickVinil) m.tickVinil(dt, speed);
+    if (m.tickVinil) m.tickVinil(dt, speed, p.crouch || 0);
+    tickVinilShowcase(scene, dt);
     qCam.vis = false;
     return;
   }
@@ -12790,7 +12791,8 @@ function quartelThirdPerson(p, dt) {
   const rx = Math.cos(yaw), rz = -Math.sin(yaw);
   // Vista F do vinil: a câmera era a do Docão, com o boneco alto demais. Desce e chega junto com a nova altura.
   const fk = vinilDollOn() && qCam.front ? vinilFitK() : 1;
-  const pivotY = QC.pivotY * fk, dist = QC.dist * fk, lift = QC.lift * fk;
+  const crouchDrop = m.vinil ? (1 - 0.22 * (p.crouch || 0)) : 1;
+  const pivotY = QC.pivotY * fk * crouchDrop, dist = QC.dist * fk, lift = QC.lift * fk;
   qPivot.set(p.pos.x + rx * QC.shoulder * 0.6, p.pos.y + pivotY, p.pos.z + rz * QC.shoulder * 0.6);
   qWant.set(qPivot.x - fx * dist + rx * QC.shoulder, qPivot.y - fy * dist + lift, qPivot.z - fz * dist + rz * QC.shoulder);
   qDir.copy(qWant).sub(qPivot); const len = qDir.length() || 1; qDir.multiplyScalar(1 / len);
@@ -12804,7 +12806,8 @@ function quartelThirdPerson(p, dt) {
   camera.rotation.set(p.pitch, yaw, 0);
   if (Math.min(d, qCam.dist) < 1.3) m.group.visible = false; // câmera colada (parede atrás): esconde o corpo pra não ver por dentro da cabeça
   qCam.want = d; qCam.vis = m.group.visible;
-  if (m.tickVinil) m.tickVinil(dt, Math.hypot(p.vel.x, p.vel.z));
+  if (m.tickVinil) m.tickVinil(dt, Math.hypot(p.vel.x, p.vel.z), p.crouch || 0);
+  if (m.vinil) tickVinilShowcase(scene, dt);
   if (vinilHands) vinilHands.tick(dt, Math.hypot(p.vel.x, p.vel.z), p.crouch || 0);
   if (m.vinil && (!m._vinilLog || performance.now() > m._vinilLog)) {
     m._vinilLog = performance.now() + 2000;
@@ -12834,6 +12837,7 @@ function quartelVinilHands() { // V no Quartel, só com ?boneco=vinil
 }
 function quartelHideSelf() { // saiu do Quartel (partida, menu): volta pra 1ª pessoa e esconde o Docão local
   if (!qCam.on) return; qCam.on = false; qCam.dist = 0; qCam.front = false; qCam.orbit = 0; qCam.fp = false; hideVinilFp();
+  if (vinilDollOn()) hideVinilShowcase();
   if (ghost && ghost.model && !emote.on && !victory.on && !deathCamState.on && !digView) { if (ghost.model._qDance) { resetVictoryPose(ghost.model); ghost.model._qDance = false; } ghost.model.group.visible = false; }
 }
 function hideThirdPerson(p) {
