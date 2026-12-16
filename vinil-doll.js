@@ -4,7 +4,7 @@
 // os pesos na malha. No Quartel, o mesmo passo das pernas do Docão (idle / andar / dança)
 // mexe nesses ossos: perna e braço balançam, cotovelo e joelho dobram um pouco.
 import * as THREE from 'three';
-import { prepareVinilFace, vinilFaceName, applyVinilFace } from './vinil-face.js';
+import { attachVinilFace, coverVinilFace, vinilFaceName, applyVinilFace } from './vinil-face.js';
 
 const FLAG = (() => {
   try { return new URLSearchParams(location.search).get('boneco') === 'vinil'; }
@@ -12,40 +12,44 @@ const FLAG = (() => {
 })();
 export const vinilDollOn = () => FLAG;
 
-const GLB_URL = new URL('./assets/docao-trellis-folha.glb', import.meta.url).href;
+const GLB_URL = new URL('./assets/docao-neutro/docao-neutro.glb', import.meta.url).href;
+const PACK_URL = new URL('./assets/docao-neutro/mochila.glb', import.meta.url).href;
 // Topo do crânio do Docão procedural (HEAD.y1), sem orelha e sem tufinho.
 // Medido no modelo padrão: o crânio chega em y = 2,04 com o grupo na origem; orelha e tufinho passam disso.
 // O vinil usava a caixa inteira em 2,28 e ficava mais alto e mais largo. A escala é uniforme.
 export const VINIL_HEAD_TOP = 2.04;
 const VINIL_OLD_TOP = 2.28;
 export const vinilFitK = () => VINIL_HEAD_TOP / VINIL_OLD_TOP;
-// Olho da primeira pessoa era 1,85 na altura antiga. Desce na mesma proporção.
-export const VINIL_EYE_Y = 1.85 * (VINIL_HEAD_TOP / VINIL_OLD_TOP);
+// Olho medido no modelo depois do fit. 1,62 é o fallback até o GLB carregar.
+let _eyeY = 1.62;
+export const vinilEyeY = () => _eyeY;
 // A folha olha para +Z, igual ao Docão procedural (a câmera do Quartel soma π no yaw).
 // Conferido no GLB: câmera em +Z vê a cara e o "C!"; em −Z vê a mochila.
 const FACE_Y = 0;
 // Este export (trimesh) já casa com o glTF: inverter o V estraga a textura. Não inverter.
 
-// Juntas no espaço da malha (o GLB cabe em ~1 m, pés em y ≈ −0,5, cara em +Z).
-// Braços caem ao lado, um pouco à frente; a mochila é o volume em −Z.
+// Juntas no espaço do GLB neutro (pés y ≈ −0,5, cabeça y ≈ 0,5, cara em +Z).
+// Pose A: os braços saem do ombro e as mãos ficam na altura da barra da camisa.
 const J = {
-  hips: [0, -0.21, 0.01],
-  spine: [0, -0.04, -0.01],
-  head: [0, 0.18, 0.05],
-  headTip: [0, 0.48, 0.08],
-  shoulderL: [-0.20, 0.05, 0.06],
-  elbowL: [-0.31, -0.13, 0.09],
-  handL: [-0.345, -0.31, 0.11],
-  shoulderR: [0.20, 0.05, 0.06],
-  elbowR: [0.31, -0.13, 0.09],
-  handR: [0.345, -0.31, 0.11],
-  hipL: [-0.12, -0.31, 0.04],
-  kneeL: [-0.135, -0.40, 0.06],
-  footL: [-0.15, -0.495, 0.09],
-  hipR: [0.12, -0.31, 0.04],
-  kneeR: [0.135, -0.40, 0.06],
-  footR: [0.15, -0.495, 0.09],
+  hips: [0, -0.22, 0.0],
+  spine: [0, -0.02, 0.0],
+  head: [0, 0.16, 0.02],
+  headTip: [0, 0.48, 0.0],
+  shoulderL: [-0.22, 0.02, 0.02],
+  elbowL: [-0.36, -0.08, 0.0],
+  handL: [-0.46, -0.17, -0.01],
+  shoulderR: [0.22, 0.02, 0.02],
+  elbowR: [0.36, -0.08, 0.0],
+  handR: [0.46, -0.17, -0.01],
+  hipL: [-0.10, -0.28, 0.02],
+  kneeL: [-0.11, -0.38, 0.02],
+  footL: [-0.11, -0.49, 0.03],
+  hipR: [0.10, -0.28, 0.02],
+  kneeR: [0.11, -0.38, 0.02],
+  footR: [0.11, -0.49, 0.03],
 };
+// A pose A deixa o braço ~40° abaixo da horizontal. Este giro em Z desce a mão ao lado do short.
+const ARM_HANG = 0.5;
 
 export function makeVinilDoll() {
   const g = new THREE.Group();
@@ -93,14 +97,11 @@ function load(model) {
           map.colorSpace = THREE.SRGBColorSpace;
           map.flipY = false;
           map.needsUpdate = true;
-          // O feliz é a textura original. As outras expressões entram por cima, no mesmo atlas.
-          try {
-            const face = prepareVinilFace(map);
-            if (face) { model._face = face; faceMap = face.tex; }
-          } catch (e) { faceMap = map; }
+          try { faceMap = coverVinilFace(map, geo) || map; } catch (e) { faceMap = map; }
+          model._albedo = faceMap;
         }
         // Lambert, igual ao resto da fazenda: o PBR do glTF vem metálico (sem metallicFactor)
-        // e a textura some sem mapa de ambiente. A cor é a da folha.
+        // e a textura some sem mapa de ambiente. A cor é a da folha. O V não inverte.
         o.material = new THREE.MeshLambertMaterial({ map: faceMap, color: 0xffffff, side: THREE.DoubleSide });
         if (src && src.dispose) src.dispose();
         o.castShadow = false;
@@ -119,6 +120,11 @@ function load(model) {
       dropRigidBody(root);
       fit(root);
       g.add(root);
+      if (model._rig) {
+        attachBackpack(model._rig.spine);
+        try { model._face = attachVinilFace(model._rig.head, model._albedo); }
+        catch (e) { console.warn('Boneco de vinil: rosto em decal falhou', e); }
+      }
       logBodyMeshes(g);
       g.userData.ready = true;
     }, undefined, (err) => { console.warn('Boneco de vinil: falha ao carregar o GLB', err); });
@@ -138,12 +144,14 @@ function dropRigidBody(root) {
   }
 }
 function logBodyMeshes(root) {
-  const rows = [];
+  let body = 0;
+  const extra = [];
   root.traverse((o) => {
     if (!o.isMesh || !o.visible) return;
-    rows.push(`${o.name || o.type}${o.isSkinnedMesh ? ' skinned' : ''}${o.castShadow ? ' sombra' : ''}`);
+    if (o.isSkinnedMesh) body++;
+    else extra.push(o.name || o.type);
   });
-  console.log('Boneco de vinil: malhas visíveis do corpo', rows.length, rows.join(', ') || '(nenhuma)');
+  console.log('Boneco de vinil: malhas visíveis do corpo', body, extra.length ? 'além do corpo: ' + extra.join(', ') : '');
 }
 function measureCrown(root) {
   root.updateMatrixWorld(true);
@@ -174,6 +182,53 @@ function fit(root) {
   root.position.x -= m.midX;
   root.position.z -= m.midZ;
   root.position.y -= m.minY;
+  _eyeY = measureEyeY(root);
+}
+function measureEyeY(root) {
+  root.updateMatrixWorld(true);
+  let best = -Infinity, eye = _eyeY;
+  const v = new THREE.Vector3();
+  root.traverse((o) => {
+    if (!o.isSkinnedMesh || !o.geometry) return;
+    const pos = o.geometry.attributes.position;
+    for (let i = 0; i < pos.count; i += 2) {
+      v.fromBufferAttribute(pos, i);
+      const ly = v.y;
+      if (ly < 0.24 || ly > 0.40) continue;
+      o.localToWorld(v);
+      if (v.z > best) { best = v.z; eye = v.y; }
+    }
+  });
+  return eye;
+}
+function lambertOf(src) {
+  const map = src && src.map ? src.map : null;
+  if (map) { map.colorSpace = THREE.SRGBColorSpace; map.flipY = false; map.needsUpdate = true; }
+  return new THREE.MeshLambertMaterial({ map, color: 0xffffff, side: THREE.DoubleSide });
+}
+function attachBackpack(spine) {
+  import('./vendor/GLTFLoader.js').then(({ GLTFLoader }) => {
+    new GLTFLoader().load(PACK_URL, (gltf) => {
+      const obj = gltf.scene || (gltf.scenes && gltf.scenes[0]);
+      if (!obj) return;
+      obj.name = 'mochila';
+      obj.traverse((o) => {
+        if (!o.isMesh) return;
+        if (o.geometry && !o.geometry.attributes.normal) o.geometry.computeVertexNormals();
+        const src = o.material;
+        o.material = lambertOf(src);
+        if (src && src.dispose) src.dispose();
+        o.castShadow = true;
+        o.frustumCulled = false;
+        o.name = 'mochila';
+      });
+      // O GLB da mochila tem ~1 m de lado. No osso, a unidade é a do corpo (também ~1 m).
+      obj.scale.setScalar(0.36);
+      obj.position.set(0, -0.02, -0.20);
+      obj.rotation.set(0, Math.PI, 0);
+      spine.add(obj);
+    }, undefined, (err) => { console.warn('Boneco de vinil: mochila falhou', err); });
+  });
 }
 
 // ---------- esqueleto ----------
@@ -267,8 +322,8 @@ function poseVinil(model, rig) {
     const s = 0.22;
     // A cara é uma casca só com o pescoço: girar a cabeça abre a bochecha. O corpo inteiro já inclina na dança.
     rig.head.rotation.set(0, 0, 0);
-    rig.upperArmR.rotation.set(armR.x * s, armR.y * s, armR.z * s);
-    rig.upperArmL.rotation.set(armL.x * s, armL.y * s, armL.z * s);
+    rig.upperArmR.rotation.set(armR.x * s, armR.y * s, armR.z * s - ARM_HANG);
+    rig.upperArmL.rotation.set(armL.x * s, armL.y * s, armL.z * s + ARM_HANG);
     rig.lowerArmR.rotation.set(0, 0, 0);
     rig.lowerArmL.rotation.set(0, 0, 0);
     rig.upperLegR.rotation.set(legR.x * s, legR.y * s, legR.z * s);
@@ -292,8 +347,9 @@ function poseVinil(model, rig) {
   rig.lowerLegL.rotation.set(Math.max(0, -lx) * 0.55, 0, 0);
   // Braço contrário da perna do mesmo lado. rotation.x > 0 manda o membro pra trás (−Z).
   const ar = -rx * 0.85, al = -lx * 0.85;
-  rig.upperArmR.rotation.set(ar, 0, 0);
-  rig.upperArmL.rotation.set(al, 0, 0);
+  // Z desce o braço da pose A. X é o balanço do passo, para a frente e para trás.
+  rig.upperArmR.rotation.set(ar, 0, -ARM_HANG);
+  rig.upperArmL.rotation.set(al, 0, ARM_HANG);
   // Cotovelo só um pouco, quando o braço vai pra trás. Dobrar demais esmaga o vinil.
   rig.lowerArmR.rotation.set(Math.max(0, ar) * 0.4, 0, 0);
   rig.lowerArmL.rotation.set(Math.max(0, al) * 0.4, 0, 0);
@@ -316,12 +372,12 @@ function blankWeights() {
   return { hips: 0, spine: 0, head: 0, upperArmL: 0, lowerArmL: 0, upperArmR: 0, lowerArmR: 0, upperLegL: 0, lowerLegL: 0, upperLegR: 0, lowerLegR: 0 };
 }
 function putTorso(w, y) {
-  const hipK = 1 - ss(-0.22, 0.02, y);
+  const hipK = 1 - ss(-0.20, 0.00, y);
   w.hips += hipK; w.spine += 1 - hipK;
 }
 function putArm(w, x, y, amount) {
   if (amount <= 0) return;
-  const lower = ss(0.02, -0.24, y);
+  const lower = ss(-0.02, -0.14, y);
   const up = x < 0 ? 'upperArmL' : 'upperArmR';
   const lo = x < 0 ? 'lowerArmL' : 'lowerArmR';
   w[up] += amount * (1 - lower);
@@ -329,7 +385,7 @@ function putArm(w, x, y, amount) {
 }
 function putLeg(w, x, y, amount) {
   if (amount <= 0) return;
-  const lower = ss(-0.34, -0.46, y);
+  const lower = ss(-0.34, -0.44, y);
   const up = x < 0 ? 'upperLegL' : 'upperLegR';
   const lo = x < 0 ? 'lowerLegL' : 'lowerLegR';
   w[up] += amount * (1 - lower);
@@ -358,10 +414,17 @@ function legAmount(x, y, z) {
 function regionWeights(x, y, z, tone) {
   const ax = Math.abs(x);
   const w = blankWeights();
-  if ((y > 0.24 || (z > 0.14 && ax < 0.22 && y > 0.06)) && tone !== 'pack' && tone !== 'shirt') { w.head = 1; return w; }
-  if (tone === 'pack') { putTorso(w, y); return w; }
-  let arm = armAmount(x, y, z);
-  let leg = tone === 'shirt' ? 0 : legAmount(x, y, z);
+  // Cabeça e focinho. A camisa vermelha não entra, mesmo se a coordenada subir.
+  if ((y > 0.14 || (z > 0.14 && ax < 0.20 && y > 0.04)) && tone !== 'shirt') { w.head = 1; return w; }
+  // Braço só fora do tronco. A pose A afasta a manga, então o peito fica na coluna.
+  let arm = 0;
+  if (y < 0.08 && y > -0.28 && ax > 0.16 && z > -0.16) {
+    arm = ss(0.16, 0.30, ax);
+    if (ax > 0.36) arm = 1;
+  }
+  if (tone === 'shirt' && ax < 0.24) arm *= ss(0.18, 0.30, ax);
+  let leg = 0;
+  if (y < -0.26 && ax < 0.28 && z > -0.16 && tone !== 'shirt') leg = ss(-0.24, -0.36, y);
   const s = arm + leg;
   if (s > 1) { arm /= s; leg /= s; }
   const torso = 1 - arm - leg;
@@ -425,7 +488,7 @@ function paintWeights(geo, albedo) {
   }
   if (counts.shirt < 50) console.warn('Boneco de vinil: a textura não separou a camisa', counts);
   smoothWeights(raw, index, count, 2, 0.4);
-  for (let i = 0; i < count; i++) if (tones[i] === 'pack' || pos.getY(i) > 0.30) pinCloth(raw, i, pos.getX(i), pos.getY(i), pos.getZ(i), tones[i] || (pos.getY(i) > 0.30 ? 'head' : ''));
+  for (let i = 0; i < count; i++) if (pos.getY(i) > 0.16 || tones[i] === 'shirt' || tones[i] === 'shorts') pinCloth(raw, i, pos.getX(i), pos.getY(i), pos.getZ(i), tones[i] || (pos.getY(i) > 0.16 ? 'head' : ''));
   limitGradient(raw, index, count, 0.28, 10);
 
   const skinIndex = new Uint16Array(count * 4);
@@ -467,13 +530,30 @@ function pinCloth(raw, i, x, y, z, tone) {
     }
     return moved;
   };
+  // Mão fechada num osso só: o giro que desce o braço não esmaga o pulso.
+  if (ax > 0.38 && y > -0.30 && y < 0.06) {
+    let moved = 0;
+    const lo = W_KEYS.indexOf(x < 0 ? 'lowerArmL' : 'lowerArmR');
+    for (let k = 0; k < W_KEYS.length; k++) if (k !== lo) { moved += raw[base + k]; raw[base + k] = 0; }
+    raw[base + lo] += moved;
+    renorm(raw, base); return;
+  }
+  // Barra da camisa e short ficam no tronco. A manga só pesa no braço bem para fora.
+  if (y < 0.04 && y > -0.30 && ax < 0.34) {
+    const keep = ss(0.22, 0.34, ax);
+    const moved = move(ARM_KEYS, keep);
+    const hip = y < -0.12 ? 0.7 : 0.25;
+    raw[base + W_KEYS.indexOf('hips')] += moved * hip;
+    raw[base + W_KEYS.indexOf('spine')] += moved * (1 - hip);
+    renorm(raw, base);
+  }
   if (tone === 'pack' || (z < -0.12 && ax < 0.18 && y < 0.14 && y > -0.30)) {
     const moved = move(ARM_KEYS, 0) + move(LEG_KEYS, 0);
     raw[base + W_KEYS.indexOf('spine')] += moved * 0.65;
     raw[base + W_KEYS.indexOf('hips')] += moved * 0.35;
     renorm(raw, base); return;
   }
-  if (y > 0.34 || (z > 0.18 && ax < 0.16 && y > 0.12)) {
+  if (y > 0.18 || (z > 0.16 && ax < 0.18 && y > 0.06)) {
     let moved = 0;
     for (let k = 0; k < W_KEYS.length; k++) if (W_KEYS[k] !== 'head') { moved += raw[base + k]; raw[base + k] = 0; }
     raw[base + W_KEYS.indexOf('head')] += moved;

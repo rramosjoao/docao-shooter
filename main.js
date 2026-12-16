@@ -131,7 +131,7 @@ import { CLASS_COUNT, clampClassIndex, clampKit, classLoad, compare, defaultKit,
 import { fillBench, fillChips, fillSheet } from './classes-ui.js';
 import { createArsenal } from './arsenal-ui.js?v=knife-models';
 import { initQuartel, quartelOn, quartelPanelOpen, quartelStart, quartelStop, quartelTick, quartelKey, quartelNet, quartelRetry } from './quartel.js';
-import { vinilDollOn, makeVinilDoll, VINIL_EYE_Y, vinilFitK } from './vinil-doll.js';
+import { vinilDollOn, makeVinilDoll, vinilEyeY, vinilFitK } from './vinil-doll.js';
 import { createVinilFp } from './vinil-fp.js';
 import { QUARTEL, isQuartel } from './shared/quartel.js';
 import { skinChannel, ownedWeaponSkins, equippedWeaponSkin, unlockedKnifeModels } from './shared/arsenal-skins.js?v=knife-models';
@@ -12741,7 +12741,7 @@ function quartelThirdPerson(p, dt) {
   if (vinilDollOn() && qCam.fp) { // primeira pessoa só do vinil: olho do boneco, corpo escondido, pistola na mão
     m.group.visible = false;
     const speed = Math.hypot(p.vel.x, p.vel.z);
-    camera.position.set(p.pos.x, p.pos.y + VINIL_EYE_Y, p.pos.z);
+    camera.position.set(p.pos.x, p.pos.y + vinilEyeY(), p.pos.z);
     camera.rotation.set(p.pitch, p.yaw, 0);
     showVinilFp();
     vinilHands.tick(dt, speed);
