@@ -102,7 +102,8 @@ function load(model) {
         }
         // Lambert, igual ao resto da fazenda: o PBR do glTF vem metálico (sem metallicFactor)
         // e a textura some sem mapa de ambiente. A cor é a da folha. O V não inverte.
-        o.material = new THREE.MeshLambertMaterial({ map: faceMap, color: 0xffffff, side: THREE.DoubleSide });
+        // FrontSide: DoubleSide faz o Safari desenhar o verso sem skin, uma segunda cópia rígida em cima.
+        o.material = new THREE.MeshLambertMaterial({ map: faceMap, color: 0xffffff, side: THREE.FrontSide });
         if (src && src.dispose) src.dispose();
         o.castShadow = false;
         mesh = o;
@@ -277,20 +278,20 @@ function rigMesh(mesh, model) {
   skinned.quaternion.copy(mesh.quaternion);
   skinned.scale.copy(mesh.scale);
   skinned.add(rig.hips);
-  skinned.bind(new THREE.Skeleton(rig.bones));
+  const skeleton = new THREE.Skeleton(rig.bones);
+  skinned.bind(skeleton);
+  rig.skeleton = skeleton;
   if (geo.boundingSphere) geo.boundingSphere.radius *= 1.25;
   const parent = mesh.parent;
   if (parent) { parent.add(skinned); parent.remove(mesh); }
   skinned.onBeforeRender = () => {
-    poseVinil(model, rig);
-    if (model._face) {
-      const name = model.group.userData.faceLock || model.faceLock || vinilFaceName();
-      applyVinilFace(model._face, name);
-      model.faceName = name;
-      model.group.userData.face = name;
-    }
-    rig.hips.updateMatrixWorld(true);
+    if (!model._face) return;
+    const name = model.group.userData.faceLock || model.faceLock || vinilFaceName();
+    applyVinilFace(model._face, name);
+    model.faceName = name;
+    model.group.userData.face = name;
   };
+  model.tickVinil = (dt) => tickVinil(model, rig, dt);
   model.rigid = false;
   model.rigged = true;
   model.group.userData.rigged = true;
@@ -307,7 +308,12 @@ function armsAtRest(armR, armL) {
 // Copia o que o jogo já faz no Docão (grupos de braço, perna e cabeça) para os ossos.
 // Andando: pernas vêm do Quartel; o braço vai ao contrário, com um pouco de cotovelo e joelho.
 // Dançando: a pose da vitória gira os mesmos grupos; aqui eles viram o ombro, o quadril e a cabeça.
-function poseVinil(model, rig) {
+function tickVinil(model, rig, dt) {
+  poseVinil(model, rig, dt);
+  rig.hips.updateMatrixWorld(true);
+  if (rig.skeleton) rig.skeleton.update();
+}
+function poseVinil(model, rig, dt) {
   const legR = model.legs[0] && model.legs[0].rotation;
   const legL = model.legs[1] && model.legs[1].rotation;
   const armR = model.arms[0] && model.arms[0].rotation;
@@ -339,7 +345,14 @@ function poseVinil(model, rig) {
   rig.head.rotation.set(0, 0, 0);
   // O Quartel manda até 0,6 rad nas pernas soltas do Docão. No vinil isso abre a manga:
   // o giro fica um pouco menor, ainda dá pra ver o passo, e a superfície não rasga.
-  const rx = legR.x * 0.5, lx = legL.x * 0.5;
+  // O passo do Quartel chega todo frame. Aqui a perna alcança esse alvo com o delta,
+  // em vez de copiar o ângulo cru (que pulava quando a velocidade oscilava).
+  const step = Math.max(0, Math.min(0.05, dt || 0.016));
+  const blend = 1 - Math.exp(-14 * step);
+  const anim = model._anim || (model._anim = { rx: 0, lx: 0 });
+  anim.rx += (legR.x - anim.rx) * blend;
+  anim.lx += (legL.x - anim.lx) * blend;
+  const rx = anim.rx * 0.5, lx = anim.lx * 0.5;
   rig.upperLegR.rotation.set(rx, 0, 0);
   rig.upperLegL.rotation.set(lx, 0, 0);
   // Joelho dobra quando a coxa vai pra frente (rotation.x < 0 leva o pé pra +Z, a cara).

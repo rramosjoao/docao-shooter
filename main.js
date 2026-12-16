@@ -12752,12 +12752,14 @@ function quartelThirdPerson(p, dt) {
   if (!emote.on) { // andando/parado: pose normal, de costas pra câmera (o modelo olha pra +Z; o olhar do jogador é -Z girado pelo yaw)
     if (m._qDance) { resetVictoryPose(m); m._qDance = false; }
     hideVictoryGuns(m);
-    const speed = Math.hypot(p.vel.x, p.vel.z), k = Math.min(1, speed);
-    qCam.walk += dt * speed * 2.2;
+    const speed = Math.hypot(p.vel.x, p.vel.z);
+    const want = Math.min(1, speed / 4.5);
+    qCam.speed = (qCam.speed || 0) + (want - (qCam.speed || 0)) * (1 - Math.exp(-8 * dt));
+    qCam.walk += dt * qCam.speed * 9;
     m.group.visible = true; m.group.scale.set(1, 1, 1);
     m.group.rotation.order = 'XYZ'; m.group.rotation.set(0, p.yaw + Math.PI, 0);
-    m.group.position.set(p.pos.x, p.pos.y + (p.onGround ? Math.abs(Math.sin(qCam.walk)) * 0.07 * k : 0), p.pos.z);
-    if (m.legs && m.legs.length >= 2) { m.legs[0].rotation.x = Math.sin(qCam.walk) * 0.6 * k; m.legs[1].rotation.x = -m.legs[0].rotation.x; }
+    m.group.position.set(p.pos.x, p.pos.y + (p.onGround ? Math.abs(Math.sin(qCam.walk)) * 0.07 * qCam.speed : 0), p.pos.z);
+    if (m.legs && m.legs.length >= 2) { m.legs[0].rotation.x = Math.sin(qCam.walk) * 0.6 * qCam.speed; m.legs[1].rotation.x = -m.legs[0].rotation.x; }
   } else { m._qDance = true; m.group.visible = true; } // dançando: o stepEmote faz a pose no mesmo modelo
   if (m.guns) for (const gun of m.guns) if (gun) { gun.visible = false; if (gun.userData.twin) gun.userData.twin.visible = false; }
   // F (quartelLookFront): a câmera dá a volta até a frente do boneco. O corpo continua no yaw do mouse.
@@ -12787,6 +12789,21 @@ function quartelThirdPerson(p, dt) {
   camera.rotation.set(p.pitch, yaw, 0);
   if (Math.min(d, qCam.dist) < 1.3) m.group.visible = false; // câmera colada (parede atrás): esconde o corpo pra não ver por dentro da cabeça
   qCam.want = d; qCam.vis = m.group.visible;
+  if (m.tickVinil) m.tickVinil(dt);
+  if (m.vinil && (!m._vinilLog || performance.now() > m._vinilLog)) {
+    m._vinilLog = performance.now() + 2000;
+    const groups = [];
+    scene.traverse((o) => { if (o.userData && o.userData.vinil && o.name === 'docao-vinil') groups.push(o); });
+    const found = [];
+    for (const o of groups) {
+      if (o !== m.group) { scene.remove(o); found.push('removi extra ' + o.uuid.slice(0, 8)); continue; }
+      o.traverse((c) => {
+        if (!c.isMesh || !c.visible || c.name === 'mochila' || c.name === 'vinil-rosto') return;
+        found.push(`${c.name || c.type} ${c.isSkinnedMesh ? 'skinned' : 'rigida'} sombra=${!!c.castShadow} side=${c.material && c.material.side}`);
+      });
+    }
+    console.log('vinil corpos na cena', found.filter((s) => s.startsWith('geometry') || s.startsWith('removi')).length, found.join(' | ') || '(nenhum)');
+  }
 }
 function quartelLookFront() { // F no Quartel: câmera na frente do próprio boneco, sem girar o corpo
   if (qCam.fp) return;

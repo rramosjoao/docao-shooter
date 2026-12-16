@@ -190,17 +190,19 @@ export function attachVinilFace(headBone, map) {
   const mat = new THREE.MeshLambertMaterial({
     map: tex.feliz,
     transparent: true,
+    depthTest: true,
     depthWrite: false,
+    side: THREE.FrontSide,
     polygonOffset: true,
-    polygonOffsetFactor: -4,
-    polygonOffsetUnits: -4,
+    polygonOffsetFactor: -1,
+    polygonOffsetUnits: -1,
   });
   const mesh = new THREE.Mesh(faceGeo(), mat);
   mesh.name = 'vinil-rosto';
   mesh.position.set(0, 0.11, 0.0);
   mesh.frustumCulled = false;
   mesh.castShadow = false;
-  mesh.renderOrder = 2;
+  mesh.renderOrder = 1;
   headBone.add(mesh);
   return { mesh, tex, name: '' };
 }
