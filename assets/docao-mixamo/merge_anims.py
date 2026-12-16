@@ -48,6 +48,8 @@ ALIASES = {
     "shoot": "shoot", "shooting": "shoot", "shooting_gun": "shoot", "pistol_shoot": "shoot", "pistol_shooting": "shoot", "firing_rifle": "shoot",
     "reload": "reload", "reloading": "reload", "pistol_reload": "reload", "pistol_reloading": "reload",
     "dance": "dance", "dancing": "dance", "hip_hop_dancing": "dance", "hip_hop_dance": "dance",
+    "crouch_idle": "crouch_idle", "crouching_idle": "crouch_idle", "low_crouching_idle": "crouch_idle",
+    "crouch_walk": "crouch_walk", "crouched_walking": "crouch_walk", "crouched_walk": "crouch_walk",
 }
 
 def parse_args():

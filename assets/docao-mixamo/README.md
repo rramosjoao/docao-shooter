@@ -1,6 +1,6 @@
 # Docão vinil — rig Mixamo + animações
 
-- `docao-vinil-anim.glb`: rig do Mixamo com 8 clipes, para three.js (GLTFLoader).
+- `docao-vinil-anim.glb`: rig do Mixamo com 10 clipes, para three.js (GLTFLoader).
 - `docao-cm.fbx`: rig baixado do Mixamo (with skin), modelo enviado com 180 unidades = 180 cm.
 - `merge_anims.py`: script Blender que junta o rig + FBX "Without Skin" do Mixamo num GLB só.
 
@@ -24,8 +24,14 @@ Bones: mixamorigHips, mixamorigSpine, mixamorigSpine1, mixamorigSpine2, mixamori
 | shoot | Shooting Gun | 160 | 5,30 |
 | reload | Reloading (rifle reload standing, In Place; não existe pistol reload no Mixamo) | 100 | 3,30 |
 | dance | Hip Hop Dancing | 410 | 13,63 |
+| crouch_idle | Crouching Idle (Low Crouching Idle) | 76 | 2,50 |
+| crouch_walk | Crouched Walking (Crouched Walk, In Place) | 32 | 1,03 |
 
 Obs.: as keys começam em t=1/30 s (frame 1 do Blender), então `clip.duration` no three.js mostra o tempo da última key (ex.: walk 1,27 s).
+
+## Agachado — observações
+- `crouch_idle`: agachamento muito baixo e curvado para frente (topo ~1,07 m; em pé ~1,78 m). Os pés ficam no chão (Y ≈ -0,002 m), mas as mãos descem até Y ≈ -0,24 m, ou seja, ~24 cm abaixo do chão. Vem da própria animação do Mixamo.
+- `crouch_walk`: agachado curvado, topo ~1,38–1,45 m. Durante o passo, a ponta do pé esquerdo afunda até Y ≈ -0,136 m (~14 cm abaixo do chão); no resto do ciclo fica entre ~-0,03 e +0,011 m. Também vem da animação original do Mixamo.
 
 ## Reproduzir
 ```
