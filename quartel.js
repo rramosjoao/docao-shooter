@@ -42,7 +42,7 @@ function buildHud() {
     '<section class="q-map q-card" aria-label="Mapa do Quartel"><canvas id="qMap" width="176" height="176"></canvas><button type="button" id="qLeave" class="q-btn q-ghost">Sair do Quartel</button></section>',
     '<div id="qPrompt" class="q-prompt hidden"></div>',
     '<div id="qLaunch" class="q-launch hidden"></div>',
-    '<div class="q-play"><button type="button" id="qPlay" class="q-btn q-primary">JOGAR</button><small><kbd>Q</kbd> embarque rápido · <kbd>B</kbd> dança · <kbd>T</kbd> chat</small></div>',
+    '<div class="q-play"><button type="button" id="qPlay" class="q-btn q-primary">JOGAR</button><small><kbd>Q</kbd> embarque rápido · <kbd>B</kbd> dança · <kbd>F</kbd> frente · <kbd>T</kbd> chat</small></div>',
     '<div id="qPanel" class="q-panel q-card hidden" role="dialog" aria-modal="true"></div>',
   ].join('');
   document.body.appendChild(hud);
@@ -98,7 +98,7 @@ export function quartelStart() {
   document.body.classList.add('quartel-on'); $('quartelHud').classList.remove('hidden');
   $('qLabel').textContent = (Q.label || 'Quartel').toUpperCase();
   buildTelao(); spawnNpcs(); paintParty();
-  H.flash('Bem-vindo ao ' + (Q.label || 'Quartel') + ' · ande até uma barraca e aperte E');
+  H.flash('Bem-vindo ao ' + (Q.label || 'Quartel') + ' · E na barraca · F olha a frente do boneco');
 }
 export function quartelStop() {
   if (!Q.on) return; Q.on = false; closePanel(false);
@@ -220,6 +220,7 @@ export function quartelKey(e) {
   if (Q.panel) { if (e.code === 'Escape') { closePanel(); return true; } return e.code !== 'Tab'; }
   if (e.code === 'KeyE' && !e.repeat) { if (Q.zone) act(Q.zone); return true; }
   if (e.code === 'KeyQ' && !e.repeat) { openPanel('embarque'); return true; }
+  if (e.code === 'KeyF' && !e.repeat) { if (H.lookFront) H.lookFront(); return true; } // ver a frente do próprio boneco; o mouse continua girando o corpo
   return COMBAT_KEYS.has(e.code);
 }
 
