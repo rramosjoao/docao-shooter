@@ -16,6 +16,9 @@ Browser: sempre com `flock /tmp/docao-browser.lock`, 1 por vez.
 - [x] suíte ampla vs base: mesmas falhas pré-existentes; test-gas.mjs é instável também na base (falhou 1/6 na base, 1/4 aqui)
 - [x] docs/QUARTEL.md
 
+- [x] câmera em 3ª pessoa no Quartel (pedido do João, 15/12 23:37): quartelThirdPerson em main.js, reaproveita a ideia do hideThirdPerson; próprio Docão visível (ghost), órbita com mouse, pull-in por raycast nas paredes, dança visível; volta pra 1ª pessoa ao embarcar/sair. test-quartel-browser agora 29 OK (novas checagens de câmera); suíte ampla: mesmas 9 falhas da base
+
 ## Conhecido / fora do v1
 - X1 na zona aparece "em breve"
 - test-maps.mjs (precisa browser em 8123) não rodado
+- câmera 3ª pessoa: quando fica colada numa parede atrás, o próprio Docão some (evita ver por dentro da cabeça); não testado no Safari de verdade

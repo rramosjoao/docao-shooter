@@ -5,6 +5,7 @@ Hub social do Docão Shooter: uma vila onde quem está no menu entra, encontra a
 ## O que a v1 tem (pro jogador)
 - **Entrada pelo menu**: um cartão "QUARTEL" na coluna da direita do menu, acima de Brechó, Passe e Ranking. Não precisa de conta.
 - **Instâncias de 3**: o servidor coloca cada jogador na instância mais cheia que ainda tem vaga, pra vila nunca parecer vazia, e abre outra quando todas lotam ("Quartel #1", "#2"…).
+- **Câmera em 3ª pessoa**: no Quartel você vê o seu próprio Docão por trás, um pouco por cima do ombro direito. O mouse gira a câmera em volta dele (pros lados e pra cima/baixo), e ele anda com a animação de caminhada virado pra onde você olha. Se tiver parede atrás (inclusive dentro da Cantina e do Arsenal), a câmera chega mais perto e não atravessa a parede; quando fica colada, o corpo some pra não aparecer por dentro. A dança (B ou o coreto) aparece no seu próprio Docão, com a câmera ainda atrás. Ao embarcar pra uma partida a câmera volta pra primeira pessoa, e ao voltar pro Quartel fica em 3ª pessoa de novo. Fora do Quartel nada muda.
 - **Na vila**: anda sem arma e sem dano, sem mira e sem HUD de combate. **B** dança (são as danças que já existem) e **T**/**Enter** abre o chat, que fica restrito à instância. Os outros aparecem com o nome em cima. Quando tem menos de 3 humanos, 2 porquinhos NPC passeiam entre as barracas.
 - **HUD**:
   - Galera da instância (quem está pronto e pra qual modo) no canto superior esquerdo.

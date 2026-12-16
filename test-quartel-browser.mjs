@@ -21,6 +21,7 @@ async function open(name) {
 }
 // teleporte de teste (o servidor aceita tp só com ALLOW_TEST=1)
 const tpTo = (page, x, z, yaw = 0) => page.G(([x, z, yaw]) => { const d = window.__docao, p = d.player; p.pos.set(x, p.pos.y, z); p.vel.set(0, 0, 0); p.yaw = yaw; d.online.net.send({ t: 'u', sq: p.sq, tp: 1, y: yaw, pi: 0, c: 0, g: 1, w: p.weapon, p: [x, p.pos.y, z], v: [0, 0, 0] }); }, [x, z, yaw]);
+const camInfo = (page) => page.G(() => { const d = window.__docao, p = d.player, c = d.camera, s = d.selfModel; const f = [-Math.sin(p.yaw), -Math.cos(p.yaw)]; const v = [c.position.x - p.pos.x, c.position.z - p.pos.z]; return { along: v[0] * f[0] + v[1] * f[1], horiz: Math.hypot(v[0], v[1]), self: !!(s && s.visible), q: d.qCam && d.qCam.on, fp: d.fpVisible }; });
 const zone = (page, id) => page.G((id) => window.__quartel.zones.find((z) => z.id === id), id);
 
 const A = await open('Ana');
@@ -34,6 +35,26 @@ ok(await A.G(() => !document.getElementById('quartelHud').classList.contains('hi
 ok(await A.G(() => getComputedStyle(document.getElementById('crosshair')).display === 'none' && getComputedStyle(document.getElementById('bottomright')).display === 'none'), 'sem mira e sem munição no HUD');
 ok(await A.G(() => !window.__docao.fpVisible), 'sem arma na mão (primeira pessoa)');
 await A.screenshot({ path: OUT + '/q1-vila.png' });
+// 3ª pessoa: o próprio Docão aparece e a câmera fica atrás dele
+let ci = await camInfo(A);
+ok(ci.self && ci.q, 'Quartel: o Docão do próprio jogador aparece (3ª pessoa) ' + JSON.stringify(ci));
+ok(ci.along < -2 && ci.horiz > 2, 'Quartel: a câmera fica atrás do jogador (ao longo do olhar ' + ci.along.toFixed(2) + ' m)');
+await A.screenshot({ path: OUT + '/q1b-terceira-pessoa.png' });
+// parede atrás dentro da Cantina: a câmera chega mais perto e não atravessa a parede
+{
+  const ct = await zone(A, 'cantina');
+  await tpTo(A, -37, 5.0, 0); await wait(1200);
+  const cw = await camInfo(A);
+  ok(cw.horiz < 2 && cw.along < 0, 'Cantina com parede atrás: câmera puxada pra perto (' + cw.horiz.toFixed(2) + ' m) sem atravessar');
+  await A.screenshot({ path: OUT + '/q1c-cantina-parede.png' });
+  // dança (B): aparece no próprio Docão e a câmera continua atrás
+  await tpTo(A, ct.pos[0], ct.pos[2], Math.PI / 2); await wait(800);
+  await A.keyboard.press('KeyB'); await wait(1200);
+  const cd = await camInfo(A);
+  ok(cd.self && cd.along < -2, 'dança no Quartel: aparece no próprio Docão com a câmera atrás ' + JSON.stringify(cd));
+  await A.screenshot({ path: OUT + '/q1d-danca.png' });
+  await wait(6000);
+}
 // anda até o Brechó
 const br = await zone(A, 'brecho');
 await tpTo(A, br.pos[0] + 1.2, br.pos[2] + 0.6, Math.PI / 2); await wait(900);
@@ -59,7 +80,7 @@ await A.keyboard.press('Escape'); await wait(300);
 ok(await A.G(() => document.getElementById('qPanel').classList.contains('hidden')), 'Esc fecha o painel');
 // 2º jogador chega
 const B = await open('Beto');
-await B.click('#quartelBtn');
+await B.click('#quartelBtn', { noWaitAfter: true });
 ok(await B.until(() => window.__docao.state === 'playing' && window.__quartel.on && window.__docao.player && window.__docao.player.alive, 60000), 'Beto entrou no Quartel');
 console.log('instâncias', await A.G(() => window.__quartel.code), await B.G(() => window.__quartel.code), JSON.stringify(await (await fetch(SERVER.replace(/^ws/, 'http') + '/api/quartel/list')).json()));
 ok(await A.until(() => document.querySelectorAll('#qParty li').length === 2 && /Beto/.test(document.getElementById('qParty').textContent), 10000), 'Ana vê o Beto na lista da galera (2/3)');
@@ -78,12 +99,16 @@ const ca = await A.G(() => window.__docao.online.code), cb = await B.G(() => win
 ok(ca && ca === cb, 'Ana e Beto na MESMA sala (' + ca + ')');
 ok(await A.until(() => window.__docao.state === 'playing' && window.__docao.mode === 'dm', 60000), 'a partida começou sozinha quando os dois chegaram');
 await wait(1500); await A.screenshot({ path: OUT + '/q8-partida.png' });
+ci = await camInfo(A);
+ok(!ci.self && !ci.q && ci.horiz < 0.5, 'na partida (vinda do Embarque) a câmera volta pra primeira pessoa ' + JSON.stringify(ci));
 const aErrs = A.errs.slice(); await A.context().close(); // menos peso no SwiftShader
 // Beto volta pro Quartel e sai pelo botão
 await B.goto(SITE + '?server=' + encodeURIComponent(SERVER), { waitUntil: 'load', timeout: 120000 }); await wait(1500);
 await B.evaluate(() => { const m = document.getElementById('passNewsModal'); if (m && !m.classList.contains('hidden')) document.getElementById('passNewsSkip')?.click(); });
-await B.click('#quartelBtn');
+await B.click('#quartelBtn', { noWaitAfter: true });
 ok(await B.until(() => window.__quartel && window.__quartel.on && window.__docao.player && window.__docao.player.alive, 60000), 'Beto entra de novo no Quartel');
+await wait(1000); ci = await camInfo(B);
+ok(ci.self && ci.q && ci.along < -2, 'de volta no Quartel: terceira pessoa de novo ' + JSON.stringify(ci));
 await B.G(() => document.getElementById('qLeave').click());
 ok(await B.until(() => window.__docao.state === 'menu' && !document.getElementById('menu').classList.contains('hidden') && document.getElementById('quartelHud').classList.contains('hidden') && !window.__docao.online, 10000), '"Sair do Quartel" volta pro menu');
 await B.screenshot({ path: OUT + '/q9-saiu.png' });
