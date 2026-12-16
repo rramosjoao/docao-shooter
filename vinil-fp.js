@@ -1,252 +1,226 @@
-// Primeira pessoa do vinil no Quartel. Só entra com ?boneco=vinil.
-// A pistola é a Pistolinha Leitão que o jogo já desenha (ferrolho rosa, cabo escuro, pente).
-// As mãos são as mesmas de makeFPArms. Não carrega o GLB de massinha.
+// Mãos de vinil na primeira pessoa do Quartel. Só entra com ?boneco=vinil.
+// A pistola NÃO é desenhada aqui: é a Pistolinha Leitão que o jogo já anima
+// (main.js + weapon-anims.js). Estas mãos nascem filhas dessa pistola.
 import * as THREE from 'three';
-import { toon, outline, basic, makeFPArms } from './docao.js';
-import { getSkin } from './skins.js';
 
-const RELOAD = [
-  ['tilt', 0.28],
-  ['magout', 0.36],
-  ['magin', 0.46],
-  ['rack', 0.36],
-  ['return', 0.30],
-];
-const RELOAD_LEN = RELOAD.reduce((s, row) => s + row[1], 0);
+// Amostras da textura embutida em assets/docao-mixamo/docao-vinil-anim.glb
+// (atlas 1024, pele iluminada e camiseta). O paintFromImage troca pelos
+// valores lidos do PNG de verdade assim que o boneco carrega.
+const FALLBACK_SKIN = 0xe49852;
+const FALLBACK_SLEEVE = 0xc52227;
 
-function smooth(t) {
-  const k = Math.max(0, Math.min(1, t));
-  return k * k * (3 - 2 * k);
+const GRIP = new THREE.Vector3(0, -0.125, 0.032);
+const RIGHT_PALM = new THREE.Vector3(0.02, -0.125, 0.04);
+const RIGHT_ELBOW = new THREE.Vector3(0.24, -0.5, 0.38);
+const LEFT_PALM = new THREE.Vector3(-0.01, -0.15, -0.02);
+const LEFT_ELBOW = new THREE.Vector3(-0.32, -0.48, 0.32);
+
+const _d = new THREE.Vector3();
+const _q = new THREE.Quaternion();
+const _qZ = new THREE.Quaternion();
+const _up = new THREE.Vector3(0, 1, 0);
+const _z = new THREE.Vector3(0, 0, 1);
+const _mid = new THREE.Vector3();
+const _end = new THREE.Vector3();
+const _elbow = new THREE.Vector3();
+const _target = new THREE.Vector3();
+const _home = LEFT_PALM.clone();
+
+function ss(a, b, x) {
+  const t = Math.max(0, Math.min(1, (x - a) / (b - a)));
+  return t * t * (3 - 2 * t);
 }
 
-function addMesh(geo, mat, x, y, z, parent, ol) {
-  const mesh = new THREE.Mesh(geo, mat);
-  mesh.position.set(x, y, z);
-  mesh.castShadow = false;
-  mesh.receiveShadow = false;
-  parent.add(mesh);
-  if (ol) outline(mesh, ol);
-  return mesh;
-}
-
-function buildPistol() {
-  const gun = new THREE.Group();
-  gun.name = 'vinil-pistola';
-  gun.position.set(0, 0.05, -0.04);
-  const slide = new THREE.Group();
-  slide.name = 'vinil-ferrolho';
-  gun.add(slide);
-  addMesh(new THREE.BoxGeometry(0.075, 0.08, 0.3), toon(0xff9fb6), 0, 0.03, -0.1, slide, 0.006);
-  addMesh(new THREE.BoxGeometry(0.03, 0.03, 0.03), toon(0x7df9ff), 0, 0.085, -0.23, slide, 0.003);
-  addMesh(new THREE.BoxGeometry(0.05, 0.025, 0.025), toon(0x22252c), 0, 0.083, 0.03, slide, 0.003);
-  const bore = addMesh(new THREE.CircleGeometry(0.014, 10), basic(0x111111), 0, 0.03, -0.252, slide, 0);
-  bore.rotation.y = Math.PI;
-  addMesh(new THREE.BoxGeometry(0.07, 0.05, 0.26), toon(0x3b3f4a), 0, -0.02, -0.08, gun, 0.006);
-  const grip = addMesh(new THREE.BoxGeometry(0.065, 0.17, 0.09), toon(0x3b3f4a), 0, -0.12, 0.03, gun, 0.006);
-  grip.rotation.x = 0.22;
-  const mag = addMesh(new THREE.BoxGeometry(0.055, 0.16, 0.075), toon(0xff9fb6), 0, -0.14, 0.035, gun, 0.004);
-  mag.name = 'vinil-pente';
-  mag.rotation.x = 0.22;
-  mag.scale.set(0.9, 1, 0.9);
-  const spare = addMesh(new THREE.BoxGeometry(0.055, 0.16, 0.075), toon(0xff9fb6), 0, -0.42, 0.02, gun, 0.004);
-  spare.name = 'vinil-pente-novo';
-  spare.rotation.x = 0.22;
-  spare.scale.set(0.9, 1, 0.9);
-  spare.visible = false;
-  return { gun, slide, mag, spare, magHome: mag.position.clone(), spareHome: spare.position.clone() };
-}
-
-function buildFlash(slide) {
-  const root = new THREE.Group();
-  root.name = 'vinil-clarão';
-  root.position.set(0, 0.03, -0.28);
-  const mat = new THREE.MeshBasicMaterial({
-    color: 0xfff2c4, transparent: true, opacity: 0, depthWrite: false,
-    blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
+function vinylMat(hex, cloth) {
+  const color = new THREE.Color(hex);
+  const mat = new THREE.MeshStandardMaterial({
+    color,
+    roughness: cloth ? 0.78 : 0.46,
+    metalness: 0,
+    emissive: color.clone().multiplyScalar(cloth ? 0.04 : 0.07),
   });
-  const coreMat = new THREE.MeshBasicMaterial({
-    color: 0xffffff, transparent: true, opacity: 0, depthWrite: false,
-    blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
-  });
-  for (const rot of [0, Math.PI / 2, Math.PI / 4, -Math.PI / 4]) {
-    const ray = new THREE.Mesh(new THREE.PlaneGeometry(0.028, 0.32), mat);
-    ray.rotation.z = rot;
-    root.add(ray);
+  mat.userData.vinilBase = hex;
+  return mat;
+}
+
+function mesh(geo, mat) {
+  const m = new THREE.Mesh(geo, mat);
+  m.castShadow = false;
+  m.receiveShadow = false;
+  m.frustumCulled = false;
+  m.userData.noCamo = true;
+  return m;
+}
+
+function capsule(a, b, r, mat, parent) {
+  const len = Math.max(0.001, a.distanceTo(b));
+  const m = mesh(new THREE.CapsuleGeometry(r, len, 5, 10), mat);
+  m.position.copy(a).add(b).multiplyScalar(0.5);
+  _d.copy(b).sub(a).normalize();
+  m.quaternion.setFromUnitVectors(_up, _d);
+  parent.add(m);
+  return m;
+}
+
+function makeLimb(skinMat, sleeveMat, parent) {
+  const skin = mesh(new THREE.CylinderGeometry(0.046, 0.052, 1, 16), skinMat);
+  const shoulder = mesh(new THREE.SphereGeometry(0.074, 16, 12), sleeveMat);
+  const sleeve = mesh(new THREE.CylinderGeometry(0.07, 0.064, 1, 16), sleeveMat);
+  const cuff = mesh(new THREE.TorusGeometry(0.066, 0.015, 8, 18), sleeveMat);
+  parent.add(skin, shoulder, sleeve, cuff);
+  return { skin, shoulder, sleeve, cuff };
+}
+
+function poseLimb(limb, a, b) {
+  _d.copy(b).sub(a);
+  const len = Math.max(0.12, _d.length());
+  _d.multiplyScalar(1 / len);
+  _q.setFromUnitVectors(_up, _d);
+  limb.skin.quaternion.copy(_q);
+  limb.skin.position.copy(a).add(b).multiplyScalar(0.5);
+  limb.skin.scale.set(1, len, 1);
+  limb.shoulder.position.copy(a);
+  const sleeveLen = len * 0.48;
+  _end.copy(a).addScaledVector(_d, sleeveLen);
+  limb.sleeve.quaternion.copy(_q);
+  limb.sleeve.position.copy(a).add(_end).multiplyScalar(0.5);
+  limb.sleeve.scale.set(1, sleeveLen, 1);
+  limb.cuff.quaternion.copy(_qZ.setFromUnitVectors(_z, _d));
+  limb.cuff.position.copy(_end);
+}
+
+// Palma + dedos no espaço do cabo (a origem do grupo é o meio do cabo).
+// Os dedos da direita abraçam a frente e fecham do outro lado. A esquerda
+// cobre esses dedos por fora. Tudo se encosta: sem esfera solta.
+function curlFingers(hand, mat, side) {
+  const wrap = side === 'right';
+  for (let i = 0; i < 4; i++) {
+    const y = 0.045 - i * 0.032;
+    const r = 0.024 - i * 0.001;
+    const a = wrap ? new THREE.Vector3(0.045, y, 0.02) : new THREE.Vector3(-0.01, y, -0.015);
+    const b = wrap ? new THREE.Vector3(0.012, y - 0.004, -0.048) : new THREE.Vector3(0.028, y - 0.006, 0.01);
+    const c = wrap ? new THREE.Vector3(-0.046, y - 0.002, 0.004) : new THREE.Vector3(0.012, y - 0.004, 0.04);
+    capsule(a, b, r, mat, hand);
+    capsule(b, c, r * 0.92, mat, hand);
   }
-  const core = new THREE.Mesh(new THREE.PlaneGeometry(0.07, 0.07), coreMat);
-  root.add(core);
-  const light = new THREE.PointLight(0xffc56a, 0, 1.4, 2);
-  light.position.set(0, 0, -0.02);
-  root.add(light);
-  slide.add(root);
-  return { root, mat, coreMat, light };
+}
+function makeHand(mat, side, parent) {
+  const hand = new THREE.Group();
+  hand.name = side === 'right' ? 'vinil-mao-direita' : 'vinil-mao-esquerda';
+  hand.userData.noCamo = true;
+  const palm = mesh(new THREE.SphereGeometry(side === 'right' ? 0.068 : 0.058, 18, 14), mat);
+  palm.scale.set(side === 'right' ? 1.05 : 1.15, 0.9, side === 'right' ? 1.15 : 1.05);
+  palm.position.set(side === 'right' ? 0.03 : -0.01, 0, side === 'right' ? 0.028 : -0.01);
+  hand.add(palm);
+  curlFingers(hand, mat, side);
+  if (side === 'right') capsule(new THREE.Vector3(0.02, 0.05, 0.03), new THREE.Vector3(-0.04, 0.1, 0.012), 0.023, mat, hand);
+  else capsule(new THREE.Vector3(-0.02, 0.04, 0.01), new THREE.Vector3(0.02, 0.07, 0.03), 0.02, mat, hand);
+  parent.add(hand);
+  return hand;
+}
+
+function elbowFor(home, wrist) {
+  _elbow.copy(home);
+  const dist = _elbow.distanceTo(wrist);
+  const max = 0.5;
+  if (dist > max) _elbow.lerp(wrist, 1 - max / dist);
+  return _elbow;
+}
+
+function leftPalm(k, mag, slide) {
+  _target.copy(_home);
+  if (!(k >= 0)) return _target;
+  const base = mag.position;
+  // A palma cobre a base do pente, do lado esquerdo, sem mergulhar pra fora da tela.
+  const grab = _mid.set(base.x - 0.02, base.y - 0.05, base.z + 0.01);
+  if (!mag.visible) grab.set(-0.02, -0.34, 0.02);
+  if (k < 0.72) {
+    const reach = ss(0.06, 0.18, k);
+    return _target.lerp(grab, k < 0.16 ? reach : 1);
+  }
+  const slideHand = _end.set(0.0, 0.05, -0.015 + (slide ? slide.position.z : 0));
+  if (k < 0.84) return _target.copy(grab).lerp(slideHand, ss(0.72, 0.84, k));
+  _target.copy(slideHand);
+  if (k > 0.93) _target.lerp(_home, ss(0.93, 1, k));
+  return _target;
+}
+
+let sampled = false;
+
+export function paintFromImage(hands, image) {
+  if (!hands || sampled || !image || !image.width) return false;
+  let data = null;
+  try {
+    const canvas = document.createElement('canvas');
+    const w = image.width, h = image.height;
+    const scale = Math.max(1, Math.floor(Math.max(w, h) / 256));
+    canvas.width = Math.max(1, Math.floor(w / scale));
+    canvas.height = Math.max(1, Math.floor(h / scale));
+    const ctx = canvas.getContext('2d', { willReadFrequently: true });
+    ctx.drawImage(image, 0, 0, canvas.width, canvas.height);
+    data = ctx.getImageData(0, 0, canvas.width, canvas.height).data;
+  } catch (e) { return false; }
+  const skins = [];
+  const reds = [];
+  for (let i = 0; i < data.length; i += 16) {
+    const r = data[i], g = data[i + 1], b = data[i + 2];
+    if (r > 170 && g > 90 && g < 200 && b > 40 && b < 160 && r - g < 100 && g - b > 15 && r - b > 50) skins.push([r, g, b]);
+    else if (r > 150 && g < 80 && b < 80 && r > g + 70) reds.push([r, g, b]);
+  }
+  if (skins.length < 40 || reds.length < 40) return false;
+  const luma = (c) => c[0] * 0.3 + c[1] * 0.59 + c[2] * 0.11;
+  skins.sort((a, b) => luma(a) - luma(b));
+  reds.sort((a, b) => luma(a) - luma(b));
+  const skin = skins[Math.floor(skins.length * 0.68)];
+  const sleeve = reds[Math.floor(reds.length * 0.72)];
+  const skinHex = (skin[0] << 16) | (skin[1] << 8) | skin[2];
+  const sleeveHex = (sleeve[0] << 16) | (sleeve[1] << 8) | sleeve[2];
+  hands.setColors(skinHex, sleeveHex);
+  sampled = true;
+  return true;
 }
 
 export function createVinilFp() {
-  const root = new THREE.Group();
-  root.name = 'vinil-fp';
-  const rig = new THREE.Group();
-  rig.name = 'vinil-fp-rig';
-  root.add(rig);
-  const pistol = buildPistol();
-  rig.add(pistol.gun);
-  const arms = makeFPArms(getSkin('classico'), 'pistol');
-  arms.name = 'vinil-maos';
-  const support = arms.userData.support;
-  arms.position.set(0, 0.09, -0.04);
-  if (support) support.position.set(0.06, 0.06, -0.02);
-  rig.add(arms);
-  const flash = buildFlash(pistol.slide);
-  const brass = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.008, 0.028, 6), toon(0xd9a441));
-  brass.name = 'vinil-capsula';
-  brass.visible = false;
-  rig.add(brass);
-  const home = new THREE.Vector3(0.24, -0.22, -0.56);
-  const st = {
-    kick: 0, kickV: 0, flash: 0, reload: 0, t: 0, time: 0,
-    shots: 0, reloads: 0, phase: 'ready', brassT: 0,
-    brassV: new THREE.Vector3(),
-  };
-  const supportHome = support ? support.position.clone() : new THREE.Vector3();
+  const group = new THREE.Group();
+  group.name = 'vinil-maos';
+  group.userData.noCamo = true;
+  const skinMat = vinylMat(FALLBACK_SKIN, false);
+  const sleeveMat = vinylMat(FALLBACK_SLEEVE, true);
+  const right = makeLimb(skinMat, sleeveMat, group);
+  const left = makeLimb(skinMat, sleeveMat, group);
+  const rightHand = makeHand(skinMat, 'right', group);
+  const leftHand = makeHand(skinMat, 'left', group);
+  rightHand.position.copy(GRIP);
+  leftHand.position.copy(LEFT_PALM);
+  poseLimb(right, RIGHT_ELBOW, RIGHT_PALM);
+  poseLimb(left, LEFT_ELBOW, LEFT_PALM);
 
-  function poseReload(u) {
-    let cursor = 0;
-    let phase = 'return';
-    let local = 1;
-    for (const [name, len] of RELOAD) {
-      if (u < cursor + len) {
-        phase = name;
-        local = smooth((u - cursor) / len);
-        break;
-      }
-      cursor += len;
-    }
-    st.phase = phase;
-    const cant = phase === 'tilt' ? local : phase === 'return' ? 1 - local : 1;
-    rig.rotation.set(-0.05 * cant, 0.18 * cant, 0.62 * cant);
-    rig.position.set(0.02 * cant, 0.045 * cant, 0.03 * cant);
-    const mag = pistol.mag;
-    const spare = pistol.spare;
-    mag.position.copy(pistol.magHome);
-    spare.position.copy(pistol.spareHome);
-    spare.visible = false;
-    mag.visible = true;
-    pistol.slide.position.z = 0;
-    if (support) support.position.copy(supportHome);
-    if (phase === 'magout') {
-      mag.position.y = pistol.magHome.y - 0.42 * local;
-      mag.position.z = pistol.magHome.z + 0.08 * local;
-      mag.visible = local < 0.9;
-      if (support) {
-        support.position.y = supportHome.y - 0.28 * local;
-        support.position.z = supportHome.z + 0.06 * local;
-      }
-    } else if (phase === 'magin') {
-      mag.visible = local > 0.72;
-      spare.visible = local <= 0.8;
-      const y = THREE.MathUtils.lerp(-0.46, pistol.magHome.y, local);
-      spare.position.y = y;
-      if (local > 0.72) {
-        const seat = smooth((local - 0.72) / 0.28);
-        mag.position.y = pistol.magHome.y - 0.16 * (1 - seat);
-        const bump = Math.sin(seat * Math.PI) * 0.012;
-        pistol.gun.position.y = 0.05 + bump;
-      }
-      if (support) {
-        support.position.y = supportHome.y - 0.28 * (1 - local);
-        support.position.z = supportHome.z + 0.05 * (1 - local);
-      }
-    } else if (phase === 'rack') {
-      const pull = Math.sin(local * Math.PI);
-      pistol.slide.position.z = pull * 0.1;
-      if (support) {
-        support.position.set(
-          supportHome.x + 0.04,
-          supportHome.y + 0.22 * pull,
-          supportHome.z - 0.1 * pull,
-        );
-      }
-    }
-    if (phase !== 'magin') pistol.gun.position.y = 0.05;
-  }
+  let wrist = LEFT_PALM.clone();
 
   return {
-    group: root,
-    state: st,
-    shoot() {
-      if (st.reload) return false;
-      st.kickV = Math.min(3.4, st.kickV + 2.6);
-      st.flash = 0.055;
-      st.shots++;
-      st.brassT = 0.22;
-      brass.visible = true;
-      brass.position.set(0.08, 0.02, -0.02);
-      st.brassV.set(0.9, 0.7, 0.15);
-      return true;
+    group,
+    setColors(skinHex, sleeveHex) {
+      skinMat.color.setHex(skinHex);
+      skinMat.emissive.copy(skinMat.color).multiplyScalar(0.07);
+      sleeveMat.color.setHex(sleeveHex);
+      sleeveMat.emissive.copy(sleeveMat.color).multiplyScalar(0.04);
+      handsColors.skin = skinHex;
+      handsColors.sleeve = sleeveHex;
     },
-    reload() {
-      if (st.reload) return false;
-      st.reload = 1;
-      st.t = 0;
-      st.reloads++;
-      st.phase = 'tilt';
-      return true;
-    },
-    tick(dt, speed, crouch) {
-      const step = Math.max(0, Math.min(0.05, dt || 0));
-      st.time += step;
-      const spring = -st.kick * 460 - st.kickV * 24;
-      st.kickV += spring * step;
-      st.kick += st.kickV * step;
-      if (st.kick < 0 && st.kickV < 0) { st.kick = 0; st.kickV *= 0.4; }
-      st.flash = Math.max(0, st.flash - step);
-      const flashK = st.flash > 0 ? st.flash / 0.055 : 0;
-      flash.mat.opacity = flashK * 0.95;
-      flash.coreMat.opacity = flashK;
-      flash.light.intensity = flashK * 6;
-      flash.root.rotation.z = st.time * 3;
-      if (st.brassT > 0) {
-        st.brassT -= step;
-        st.brassV.y -= 4 * step;
-        brass.position.addScaledVector(st.brassV, step);
-        brass.rotation.z += step * 14;
-        if (st.brassT <= 0) brass.visible = false;
-      }
-      if (st.reload) {
-        st.t += step;
-        poseReload(st.t);
-        if (st.t >= RELOAD_LEN) {
-          st.reload = 0;
-          st.phase = 'ready';
-          st.t = 0;
-        }
-      } else {
-        st.phase = 'ready';
-        rig.rotation.set(0, 0, 0);
-        rig.position.set(0, 0, 0);
-        pistol.gun.position.y = 0.05;
-        pistol.mag.position.copy(pistol.magHome);
-        pistol.mag.visible = true;
-        pistol.spare.visible = false;
-        pistol.slide.position.z = Math.max(0, st.kick) * 0.06;
-        if (support) support.position.copy(supportHome);
-      }
-      const crouchK = Math.max(0, Math.min(1, crouch || 0));
-      const moving = Math.min(1, (speed || 0) / 6.2);
-      const bobAmp = (moving > 0.08 ? 0.016 : 0.004) * (1 - crouchK * 0.6);
-      const rate = moving > 0.08 ? 9 * (0.75 + moving * 0.4) * (1 - crouchK * 0.35) : 1.7;
-      const w = st.time * rate;
-      const breathe = Math.sin(st.time * 1.7);
-      root.position.set(
-        home.x + Math.cos(w * 0.5) * bobAmp * 0.7 + breathe * 0.003,
-        home.y - crouchK * 0.06 + Math.abs(Math.sin(w)) * bobAmp + breathe * 0.004,
-        home.z + Math.max(0, st.kick) * 0.045,
-      );
-      root.rotation.set(
-        Math.max(0, st.kick) * 0.16 + breathe * 0.008,
-        breathe * 0.01,
-        Math.sin(w) * bobAmp * 2.2 - Math.max(0, st.kick) * 0.04,
-      );
+    pose(k, mag, slide, dt) {
+      const want = leftPalm(k, mag, slide);
+      const step = Math.max(0, Math.min(0.05, dt || 0.016));
+      const follow = 1 - Math.exp(-16 * step);
+      wrist.lerp(want, k >= 0 ? 1 : follow);
+      if (k >= 0) wrist.copy(want);
+      leftHand.position.copy(wrist);
+      poseLimb(right, RIGHT_ELBOW, RIGHT_PALM);
+      poseLimb(left, elbowFor(LEFT_ELBOW, wrist), wrist);
+      const rack = k >= 0.76 && k < 0.97;
+      leftHand.rotation.set(rack ? 0.9 : 0.15, rack ? -0.2 : 0.15, rack ? 0.1 : 0);
     },
   };
 }
+
+const handsColors = { skin: FALLBACK_SKIN, sleeve: FALLBACK_SLEEVE };
+export function vinilHandColors() { return { ...handsColors }; }

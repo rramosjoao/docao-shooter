@@ -81,6 +81,7 @@ function load(model, fit) {
         o.name = 'docao-vinil-skin';
       });
       if (!mesh) { console.warn('Boneco de vinil: GLB sem SkinnedMesh'); return; }
+      dropLooseProps(root);
       fit.add(root);
       const mixer = new THREE.AnimationMixer(root);
       const actions = {};
@@ -128,6 +129,18 @@ function load(model, fit) {
       console.log('Boneco de vinil: clipes', Object.keys(actions).join(', '), 'ossos', Object.keys(bones).length);
     }, undefined, (err) => { console.warn('Boneco de vinil: falha ao carregar o GLB', err); });
   }).catch((err) => { console.warn('Boneco de vinil: falha ao abrir o carregador', err); });
+}
+
+// O GLB do Mixamo às vezes traz um acessório solto (a pistola cinza de placeholder).
+// O corpo é só a malha com esqueleto. O rosto entra depois, com outro nome.
+function dropLooseProps(root) {
+  const drop = [];
+  root.traverse((o) => {
+    if (!o.isMesh || o.isSkinnedMesh) return;
+    if (o.name === 'vinil-rosto' || o.name === 'mochila') return;
+    drop.push(o);
+  });
+  for (const o of drop) if (o.parent) o.parent.remove(o);
 }
 
 function groundAndScale(fit, mesh) {
