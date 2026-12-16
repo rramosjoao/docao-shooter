@@ -12,6 +12,7 @@ import { HTTP_URL } from './config.js';
 import { QUARTEL, zoneAt, zonePrompt, ZONE_ACTIONS, EMBARQUE_MODES, embarqueMode } from './shared/quartel.js';
 import { QUARTEL_ZONES as MAP_ZONES, QUARTEL_BOUNDS } from './maps-quartel.js';
 import { makeDocao } from './docao.js';
+import { vinilDollOn } from './vinil-doll.js';
 import { SKINS } from './skins.js';
 import { loadRank } from './account.js';
 
@@ -98,7 +99,11 @@ export function quartelStart() {
   document.body.classList.add('quartel-on'); $('quartelHud').classList.remove('hidden');
   $('qLabel').textContent = (Q.label || 'Quartel').toUpperCase();
   buildTelao(); spawnNpcs(); paintParty();
-  H.flash('Bem-vindo ao ' + (Q.label || 'Quartel') + ' · E na barraca · F olha a frente do boneco');
+  const hint = document.querySelector('#quartelHud .q-play small');
+  if (hint) hint.innerHTML = vinilDollOn()
+    ? '<kbd>Q</kbd> embarque rápido · <kbd>B</kbd> dança · <kbd>F</kbd> frente · <kbd>V</kbd> mão · <kbd>T</kbd> chat'
+    : '<kbd>Q</kbd> embarque rápido · <kbd>B</kbd> dança · <kbd>F</kbd> frente · <kbd>T</kbd> chat';
+  H.flash('Bem-vindo ao ' + (Q.label || 'Quartel') + ' · E na barraca · F olha a frente do boneco' + (vinilDollOn() ? ' · V primeira pessoa' : ''));
 }
 export function quartelStop() {
   if (!Q.on) return; Q.on = false; closePanel(false);
@@ -221,6 +226,8 @@ export function quartelKey(e) {
   if (e.code === 'KeyE' && !e.repeat) { if (Q.zone) act(Q.zone); return true; }
   if (e.code === 'KeyQ' && !e.repeat) { openPanel('embarque'); return true; }
   if (e.code === 'KeyF' && !e.repeat) { if (H.lookFront) H.lookFront(); return true; } // ver a frente do próprio boneco; o mouse continua girando o corpo
+  if (e.code === 'KeyV' && !e.repeat && vinilDollOn()) { if (H.fpToggle) H.fpToggle(); return true; } // primeira pessoa só do vinil
+  if (e.code === 'KeyR' && !e.repeat && vinilDollOn() && H.fpOn && H.fpOn()) { if (H.fpReload) H.fpReload(); return true; }
   return COMBAT_KEYS.has(e.code);
 }
 

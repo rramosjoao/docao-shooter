@@ -4,6 +4,7 @@
 // os pesos na malha. No Quartel, o mesmo passo das pernas do Docão (idle / andar / dança)
 // mexe nesses ossos: perna e braço balançam, cotovelo e joelho dobram um pouco.
 import * as THREE from 'three';
+import { softenVinilFace, buildVinilFace, vinilFaceName, applyVinilFace } from './vinil-face.js';
 
 const FLAG = (() => {
   try { return new URLSearchParams(location.search).get('boneco') === 'vinil'; }
@@ -82,13 +83,15 @@ function load(model) {
         if (geo && !geo.attributes.normal) geo.computeVertexNormals();
         const src = o.material;
         const map = src && src.map ? src.map : null;
+        let faceMap = map;
         if (map) {
           map.colorSpace = THREE.SRGBColorSpace;
           map.needsUpdate = true;
+          try { faceMap = softenVinilFace(map, geo) || map; } catch (e) { faceMap = map; }
         }
         // Lambert, igual ao resto da fazenda: o PBR do glTF vem metálico (sem metallicFactor)
-        // e a textura some sem mapa de ambiente. Aqui a cor é a da folha.
-        o.material = new THREE.MeshLambertMaterial({ map, color: 0xffffff, side: THREE.DoubleSide });
+        // e a textura some sem mapa de ambiente. Aqui a cor é a da folha, com o rosto pintado apagado.
+        o.material = new THREE.MeshLambertMaterial({ map: faceMap, color: 0xffffff, side: THREE.DoubleSide });
         if (src && src.dispose) src.dispose();
         o.castShadow = true;
         mesh = o;
@@ -172,8 +175,15 @@ function rigMesh(mesh, model) {
   if (geo.boundingSphere) geo.boundingSphere.radius *= 1.25;
   const parent = mesh.parent;
   if (parent) { parent.add(skinned); parent.remove(mesh); }
+  try { rig.face = buildVinilFace(rig.head, geo, J.head); } catch (e) { console.warn('Boneco de vinil: rosto não entrou', e); }
   skinned.onBeforeRender = () => {
     poseVinil(model, rig);
+    if (rig.face) {
+      const name = model.faceLock || vinilFaceName();
+      applyVinilFace(rig.face, name);
+      model.faceName = name;
+      model.group.userData.face = name;
+    }
     rig.hips.updateMatrixWorld(true);
   };
   model.rigid = false;

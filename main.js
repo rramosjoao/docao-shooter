@@ -130,8 +130,9 @@ try { document.fonts?.load('700 32px Fredoka'); } catch {}
 import { CLASS_COUNT, clampClassIndex, clampKit, classLoad, compare, defaultKit, familyOf, kitIsDefault, normalizeClasses, pieceBlurb, pieceInfo, piecesOf, resolveWeapon, slotsOf, statBars } from './shared/attachments.js';
 import { fillBench, fillChips, fillSheet } from './classes-ui.js';
 import { createArsenal } from './arsenal-ui.js?v=knife-models';
-import { initQuartel, quartelOn, quartelStart, quartelStop, quartelTick, quartelKey, quartelNet, quartelRetry } from './quartel.js';
+import { initQuartel, quartelOn, quartelPanelOpen, quartelStart, quartelStop, quartelTick, quartelKey, quartelNet, quartelRetry } from './quartel.js';
 import { vinilDollOn, makeVinilDoll } from './vinil-doll.js';
+import { createVinilFp } from './vinil-fp.js';
 import { QUARTEL, isQuartel } from './shared/quartel.js';
 import { skinChannel, ownedWeaponSkins, equippedWeaponSkin, unlockedKnifeModels } from './shared/arsenal-skins.js?v=knife-models';
 
@@ -7639,6 +7640,9 @@ initQuartel({ // Quartel (hub social): ganchos pro quartel.js (que não enxerga 
   player: () => player, entities: () => entities, currentMap: () => currentMap,
   startEmote: () => { if (player && player.alive && !emote.on) startEmote(); },
   lookFront: () => quartelLookFront(),
+  fpToggle: () => quartelVinilHands(),
+  fpOn: () => !!(vinilDollOn() && qCam.fp),
+  fpReload: () => { if (qCam.fp && vinilHands) vinilHands.reload(); },
   send: (o) => { if (online && online.net) online.net.send(o); },
   groundAt: (x, z) => { try { return groundAt(x, z, 3); } catch (e) { return 0; } },
 });
@@ -8502,6 +8506,7 @@ canvas.addEventListener('mousedown', (e) => {
   if ((player && !player.alive) || invPick) return; // morto ou com o painel de armas (B) aberto: o clique no jogo NÃO recaptura o mouse, o cursor fica livre pra clicar nas armas (volta ao renascer/fechar o B)
   if (chatTyping()) closeChat(false);
   if (e.button === 2) e.preventDefault(); // senão o navegador solta o mouse ao abrir o menu
+  if (e.button === 0 && quartelOn() && qCam.fp && vinilDollOn() && !quartelPanelOpen()) vinilHands && vinilHands.shoot();
   if (e.button === 0 && (document.pointerLockElement || !deathUnlock)) { mouseDown = true; firedThisPress = false; armUtil('left'); }
   if (e.button === 2 && (document.pointerLockElement || !deathUnlock)) { rightDown = true; rightFired = false; rightStale = false; armUtil('right'); }
   if (!document.pointerLockElement) lockPointer();
@@ -12632,7 +12637,7 @@ function invEndText() {
 
 // ganchos para testes automatizados
 window.__docao = { renderer, fxBurst: (x, y, z) => burst(new V3(x, y, z)), setBrChest: (on) => { brChestOff = !on; for (const g of groundGuns.slice()) showGroundGun(g.id, g.w, g.skin, g.mag, g.reserve, g.x, g.y, g.z); }, /* teste: liga/desliga o baú do BR (comparar com o visual antigo) */ get fpView() { return fp; }, get br() { return brView; }, get groundGuns() { return groundGuns; }, get gfx() { return { quality: gfxQuality, pr: renderer.getPixelRatio(), aa: gfxRendererAA !== false, shadow: sun.shadow.mapSize.x, decor: gfxCfg().decor, dyn: gfxDynPr }; }, setGfx: (q) => applyGfxQuality(q), GFX, get gta() { const p = player; if (!p) return null; const eye = camera.position.y - p.pos.y; return { tank: !!p.tank, jet: !!p.jet, glide: !!p.jetGlide, big: !!p.big, subido: !!p.subido, hp: p.hp, hpCap: p.hpCap || 100, jetLeft: +(p.jetLeft || 0).toFixed(2), bigLeft: +(p.bigLeft || 0).toFixed(2), eye: +eye.toFixed(2), bodyH: p.bodyH || 0, bodyR: p.bodyR || 0, wave: document.body.dataset.subidoWave === '1', green: document.body.classList.contains('subido'), lowHz: subidoLp ? Math.round(subidoLp.frequency.value) : 0, hud: ($('gtaHud') && !$('gtaHud').classList.contains('hidden')) ? $('gtaHud').textContent : '' }; }, get state() { return state; }, get mapId() { return currentMap ? currentMap.id : null; }, get navGood() { return nav ? nav.good.length : 0; }, get zombies() { return inv ? inv.zombies : []; }, get invInfo() { return inv ? { wave: inv.wave, phase: inv.phase, left: inv.left, n: (inv.zombies || []).length, t: inv.t } : null; }, get bombInfo() { return bombS ? { phase: bombS.phase, t: bombS.t, carrier: bombS.carrier } : null; }, get mode() { return mode; }, toMenu: () => toMenu(), get pit() { return courseSnap(); }, pitRestart: () => restartCourse(), pitStep: (dt) => tickCourse(Math.max(0, +dt || 0)), pitSeal: () => sealCourseGhost(), pitSamples: () => courseSamples(), pitGhostVisible: (on) => setGhostVisible(on), pitStrike: (id) => player && pitHit(id, player.weapon, null), triggerDown: () => { mouseDown = true; firedThisPress = false; }, triggerUp: () => { mouseDown = false; firedThisPress = false; }, benchOpen: () => benchOn, victoryFit: () => { const m = victory.model; if (!m) return null; m.group.updateMatrixWorld(true); const box = new THREE.Box3(), c = []; m.group.traverseVisible((o) => { if (o.isMesh && o.geometry) { o.geometry.computeBoundingBox(); box.union(o.geometry.boundingBox.clone().applyMatrix4(o.matrixWorld)); } }); const _u = 0, v = new V3(); for (let i = 0; i < 8; i++) { v.set(i & 1 ? box.max.x : box.min.x, i & 2 ? box.max.y : box.min.y, i & 4 ? box.max.z : box.min.z).project(camera); c.push([v.x, v.y]); } return { minX: Math.min(...c.map((q) => q[0])), maxX: Math.max(...c.map((q) => q[0])), minY: Math.min(...c.map((q) => q[1])), maxY: Math.max(...c.map((q) => q[1])), h: box.max.y - box.min.y, fov: camera.fov, dist: camera.position.distanceTo(m.group.position) }; }, get ending() { return matchEnding; }, get entities() { return entities; }, get player() { return player; }, get camera() { return camera; }, TAMPA, get shield() { const p = player; return p ? { hp: p.shieldHp || 0, broken: !!p.shieldBroken, blocked: Math.round(p.shieldBlocked || 0), raised: shieldRaised(p), stage: shieldStage(p.shieldHp) } : null; }, shieldAttack: (kind = 0) => player && shieldStrike(player, kind, camera.position.clone(), new V3(0, 0, -1).applyQuaternion(camera.quaternion)), startGame, endGame, pause, visible: (e) => losClear(center(player, EYE), center(e, 1.2)),
-  set time(v) { gameTime = v; }, get time() { return gameTime; }, get grenades() { return grenades; }, get grenadeAim() { return { origin: throwOrigin().toArray(), velocity: throwVelocity(throwPower()).toArray(), points: Array.from(arcGeo.attributes.position.array.slice(0, arcGeo.drawRange.count * 3)), marker: arcMark.position.toArray(), visible: arcLine.visible, cupVisible: fp.cup.visible, handVisible: fp.cupHand.visible, cupX: heldUtilMesh().position.x, smokeVisible: !!(fp.smokeCan && fp.smokeCan.visible), flashVisible: !!(fp.flashCan && fp.flashCan.visible) }; }, get tacticals() { return tacticals; }, get explosions() { return explosions; }, get pickups() { return pickups; }, get ads() { return ads; }, get noclip() { return noclipLive(); }, get noclipSpeed() { return noclipSpeed; }, get fov() { return camera.fov; }, get rockets() { return rockets; }, get lastKnock() { return lastKnock; }, WEAPONS, setPrimary, tuneClass, armClass, get classes() { return classes; }, get classIndex() { return classIndex; }, get held() { return player ? gunOf(player, player.weapon) : null; }, get scoped() { return scoped(); }, get qCam() { return { on: qCam.on, dist: qCam.dist, want: qCam.want, emote: emote.on, front: !!qCam.front, orbit: qCam.orbit }; }, get selfModel() { return ghost ? ghost.model.group : null; }, get fpVisible() { return !!(fp.root && fp.root.visible); },
+  set time(v) { gameTime = v; }, get time() { return gameTime; }, get grenades() { return grenades; }, get grenadeAim() { return { origin: throwOrigin().toArray(), velocity: throwVelocity(throwPower()).toArray(), points: Array.from(arcGeo.attributes.position.array.slice(0, arcGeo.drawRange.count * 3)), marker: arcMark.position.toArray(), visible: arcLine.visible, cupVisible: fp.cup.visible, handVisible: fp.cupHand.visible, cupX: heldUtilMesh().position.x, smokeVisible: !!(fp.smokeCan && fp.smokeCan.visible), flashVisible: !!(fp.flashCan && fp.flashCan.visible) }; }, get tacticals() { return tacticals; }, get explosions() { return explosions; }, get pickups() { return pickups; }, get ads() { return ads; }, get noclip() { return noclipLive(); }, get noclipSpeed() { return noclipSpeed; }, get fov() { return camera.fov; }, get rockets() { return rockets; }, get lastKnock() { return lastKnock; }, WEAPONS, setPrimary, tuneClass, armClass, get classes() { return classes; }, get classIndex() { return classIndex; }, get held() { return player ? gunOf(player, player.weapon) : null; }, get scoped() { return scoped(); }, get qCam() { return { on: qCam.on, dist: qCam.dist, want: qCam.want, emote: emote.on, front: !!qCam.front, orbit: qCam.orbit, fp: !!qCam.fp }; }, get selfModel() { return ghost ? ghost.model.group : null; }, get fpVisible() { return !!(fp.root && fp.root.visible); },
   MAPS, loadMap, selectMap, get map() { return currentMap; }, get gas() { return gasSim ? gasSim.list.map((c) => ({ id: c.id, x: c.x, y: c.y, z: c.z, r: c.r, h: c.h, hp: +c.hp.toFixed(1), phase: c.phase, explodeAt: +c.explodeAt.toFixed(2), respawnAt: +c.respawnAt.toFixed(2) })) : []; }, get nav() { return nav; }, get navMs() { return navMs; }, get spawns() { return SPAWNS; }, groundAt, collides, get solids() { return solids; },
   get online() { return online; }, joinRoom, leaveOnline, netEv,
   get mode() { return mode; }, get botDiff() { return botDiff; }, get zone() { return zone; }, set zone(v) { zone = v; }, get teamScore() { return teamScore; }, get spawnHold() { return spawnHold; }, get selectedPrimary() { return selectedPrimary; },
@@ -12715,12 +12720,34 @@ function hidePlaceBot(b) { // Escondido bot: escolhe um canto do mapa longe do s
 // ---------------- Quartel: câmera em 3ª pessoa (por cima do ombro) ----------------
 // Reaproveita a ideia do Escondido (hideThirdPerson: câmera atrás + parede atrás chega mais perto), mas orbita com o mouse
 // (yaw e pitch), desloca pro ombro direito e mostra o Docão do próprio jogador (o mesmo "ghost" da morte/dança/vitória).
-const qCam = { on: false, walk: 0, dist: 0, want: 0, vis: false, front: false, orbit: 0 };
+const qCam = { on: false, walk: 0, dist: 0, want: 0, vis: false, front: false, orbit: 0, fp: false };
+let vinilHands = null;
+function showVinilFp(cam) {
+  if (!vinilHands) vinilHands = createVinilFp();
+  if (vinilHands.group.parent !== cam) cam.add(vinilHands.group);
+  vinilHands.group.visible = true;
+}
+function hideVinilFp() {
+  if (!vinilHands) return;
+  vinilHands.group.visible = false;
+  if (vinilHands.group.parent) vinilHands.group.parent.remove(vinilHands.group);
+}
 const QC = { dist: 4.0, shoulder: 0.55, pivotY: 1.5, lift: 0.2, margin: 0.3 };
 const qPivot = new V3(), qWant = new V3(), qDir = new V3();
 function quartelThirdPerson(p, dt) {
   const g = ensureGhost(p.skinId), m = g.model;
   qCam.on = true;
+  if (vinilDollOn() && qCam.fp) { // primeira pessoa só do vinil: olho do boneco, corpo escondido, pistola na mão
+    m.group.visible = false;
+    const speed = Math.hypot(p.vel.x, p.vel.z);
+    camera.position.set(p.pos.x, p.pos.y + 1.85, p.pos.z);
+    camera.rotation.set(p.pitch, p.yaw, 0);
+    showVinilFp(camera);
+    vinilHands.tick(dt, speed);
+    qCam.vis = false;
+    return;
+  }
+  hideVinilFp();
   if (!emote.on) { // andando/parado: pose normal, de costas pra câmera (o modelo olha pra +Z; o olhar do jogador é -Z girado pelo yaw)
     if (m._qDance) { resetVictoryPose(m); m._qDance = false; }
     hideVictoryGuns(m);
@@ -12758,11 +12785,18 @@ function quartelThirdPerson(p, dt) {
   qCam.want = d; qCam.vis = m.group.visible;
 }
 function quartelLookFront() { // F no Quartel: câmera na frente do próprio boneco, sem girar o corpo
+  if (qCam.fp) return;
   qCam.front = !qCam.front;
   flashMsg(qCam.front ? 'Frente do boneco · F volta a câmera pra trás' : 'Câmera atrás do boneco');
 }
+function quartelVinilHands() { // V no Quartel, só com ?boneco=vinil
+  if (!vinilDollOn()) return;
+  qCam.fp = !qCam.fp;
+  if (!qCam.fp) hideVinilFp();
+  flashMsg(qCam.fp ? 'Primeira pessoa · clique atira · R recarrega · V volta' : 'Terceira pessoa');
+}
 function quartelHideSelf() { // saiu do Quartel (partida, menu): volta pra 1ª pessoa e esconde o Docão local
-  if (!qCam.on) return; qCam.on = false; qCam.dist = 0; qCam.front = false; qCam.orbit = 0;
+  if (!qCam.on) return; qCam.on = false; qCam.dist = 0; qCam.front = false; qCam.orbit = 0; qCam.fp = false; hideVinilFp();
   if (ghost && ghost.model && !emote.on && !victory.on && !deathCamState.on && !digView) { if (ghost.model._qDance) { resetVictoryPose(ghost.model); ghost.model._qDance = false; } ghost.model.group.visible = false; }
 }
 function hideThirdPerson(p) {
