@@ -131,7 +131,7 @@ import { CLASS_COUNT, clampClassIndex, clampKit, classLoad, compare, defaultKit,
 import { fillBench, fillChips, fillSheet } from './classes-ui.js';
 import { createArsenal } from './arsenal-ui.js?v=knife-models';
 import { initQuartel, quartelOn, quartelPanelOpen, quartelStart, quartelStop, quartelTick, quartelKey, quartelNet, quartelRetry } from './quartel.js';
-import { vinilDollOn, makeVinilDoll } from './vinil-doll.js';
+import { vinilDollOn, makeVinilDoll, VINIL_EYE_Y, vinilFitK } from './vinil-doll.js';
 import { createVinilFp } from './vinil-fp.js';
 import { QUARTEL, isQuartel } from './shared/quartel.js';
 import { skinChannel, ownedWeaponSkins, equippedWeaponSkin, unlockedKnifeModels } from './shared/arsenal-skins.js?v=knife-models';
@@ -12741,7 +12741,7 @@ function quartelThirdPerson(p, dt) {
   if (vinilDollOn() && qCam.fp) { // primeira pessoa só do vinil: olho do boneco, corpo escondido, pistola na mão
     m.group.visible = false;
     const speed = Math.hypot(p.vel.x, p.vel.z);
-    camera.position.set(p.pos.x, p.pos.y + 1.85, p.pos.z);
+    camera.position.set(p.pos.x, p.pos.y + VINIL_EYE_Y, p.pos.z);
     camera.rotation.set(p.pitch, p.yaw, 0);
     showVinilFp();
     vinilHands.tick(dt, speed);
@@ -12771,8 +12771,11 @@ function quartelThirdPerson(p, dt) {
   const cp = Math.cos(p.pitch), sp = Math.sin(p.pitch);
   const fx = -Math.sin(yaw) * cp, fy = sp, fz = -Math.cos(yaw) * cp;
   const rx = Math.cos(yaw), rz = -Math.sin(yaw);
-  qPivot.set(p.pos.x + rx * QC.shoulder * 0.6, p.pos.y + QC.pivotY, p.pos.z + rz * QC.shoulder * 0.6);
-  qWant.set(qPivot.x - fx * QC.dist + rx * QC.shoulder, qPivot.y - fy * QC.dist + QC.lift, qPivot.z - fz * QC.dist + rz * QC.shoulder);
+  // Vista F do vinil: a câmera era a do Docão, com o boneco alto demais. Desce e chega junto com a nova altura.
+  const fk = vinilDollOn() && qCam.front ? vinilFitK() : 1;
+  const pivotY = QC.pivotY * fk, dist = QC.dist * fk, lift = QC.lift * fk;
+  qPivot.set(p.pos.x + rx * QC.shoulder * 0.6, p.pos.y + pivotY, p.pos.z + rz * QC.shoulder * 0.6);
+  qWant.set(qPivot.x - fx * dist + rx * QC.shoulder, qPivot.y - fy * dist + lift, qPivot.z - fz * dist + rz * QC.shoulder);
   qDir.copy(qWant).sub(qPivot); const len = qDir.length() || 1; qDir.multiplyScalar(1 / len);
   let d = len;
   const hit = wallDistance(qPivot, qDir, len + QC.margin); // parede/teto atrás: chega mais perto (vale dentro da cantina e do arsenal)

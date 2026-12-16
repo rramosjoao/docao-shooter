@@ -13,9 +13,14 @@ const FLAG = (() => {
 export const vinilDollOn = () => FLAG;
 
 const GLB_URL = new URL('./assets/docao-trellis-folha.glb', import.meta.url).href;
-// Altura do GLB em pé. O Docão procedural mede ~2,37 com tufinho e contorno;
-// 2,28 deixa o vinil na mesma faixa, pés no chão da física (o corpo de colisão é 2,0).
-const TARGET_H = 2.28;
+// Topo do crânio do Docão procedural (HEAD.y1), sem orelha e sem tufinho.
+// Medido no modelo padrão: o crânio chega em y = 2,04 com o grupo na origem; orelha e tufinho passam disso.
+// O vinil usava a caixa inteira em 2,28 e ficava mais alto e mais largo. A escala é uniforme.
+export const VINIL_HEAD_TOP = 2.04;
+const VINIL_OLD_TOP = 2.28;
+export const vinilFitK = () => VINIL_HEAD_TOP / VINIL_OLD_TOP;
+// Olho da primeira pessoa era 1,85 na altura antiga. Desce na mesma proporção.
+export const VINIL_EYE_Y = 1.85 * (VINIL_HEAD_TOP / VINIL_OLD_TOP);
 // A folha olha para +Z, igual ao Docão procedural (a câmera do Quartel soma π no yaw).
 // Conferido no GLB: câmera em +Z vê a cara e o "C!"; em −Z vê a mochila.
 const FACE_Y = 0;
@@ -98,7 +103,7 @@ function load(model) {
         // e a textura some sem mapa de ambiente. A cor é a da folha.
         o.material = new THREE.MeshLambertMaterial({ map: faceMap, color: 0xffffff, side: THREE.DoubleSide });
         if (src && src.dispose) src.dispose();
-        o.castShadow = true;
+        o.castShadow = false;
         mesh = o;
       });
       if (mesh) {
@@ -106,28 +111,69 @@ function load(model) {
         catch (err) {
           console.warn('Boneco de vinil: esqueleto falhou, o boneco fica rígido', err);
           model.rigid = true; model.rigged = false; g.userData.rigged = false;
+          mesh.castShadow = true;
         }
       }
+      // A malha do GLB é rígida. O corpo visível é só a SkinnedMesh; a original sai da cena
+      // (senão as duas ocupam o mesmo lugar: 4 membros andando e z-fighting parado).
+      dropRigidBody(root);
       fit(root);
       g.add(root);
+      logBodyMeshes(g);
       g.userData.ready = true;
     }, undefined, (err) => { console.warn('Boneco de vinil: falha ao carregar o GLB', err); });
   }).catch((err) => { console.warn('Boneco de vinil: falha ao abrir o carregador', err); });
 }
 
+function dropRigidBody(root) {
+  let skinned = false;
+  root.traverse((o) => { if (o.isSkinnedMesh) skinned = true; });
+  if (!skinned) return;
+  const drop = [];
+  root.traverse((o) => { if (o.isMesh && !o.isSkinnedMesh) drop.push(o); });
+  for (const o of drop) {
+    o.visible = false;
+    o.castShadow = false;
+    if (o.parent) o.parent.remove(o);
+  }
+}
+function logBodyMeshes(root) {
+  const rows = [];
+  root.traverse((o) => {
+    if (!o.isMesh || !o.visible) return;
+    rows.push(`${o.name || o.type}${o.isSkinnedMesh ? ' skinned' : ''}${o.castShadow ? ' sombra' : ''}`);
+  });
+  console.log('Boneco de vinil: malhas visíveis do corpo', rows.length, rows.join(', ') || '(nenhuma)');
+}
+function measureCrown(root) {
+  root.updateMatrixWorld(true);
+  const box = new THREE.Box3().setFromObject(root);
+  const midX = (box.min.x + box.max.x) * 0.5;
+  const half = Math.max(0.05, (box.max.x - box.min.x) * 0.12);
+  let crown = -Infinity;
+  const v = new THREE.Vector3();
+  root.traverse((o) => {
+    if (!o.isMesh || !o.visible || !o.geometry || !o.geometry.attributes.position) return;
+    const pos = o.geometry.attributes.position;
+    for (let i = 0; i < pos.count; i += 3) {
+      v.fromBufferAttribute(pos, i);
+      o.localToWorld(v);
+      if (Math.abs(v.x - midX) <= half && v.y > crown) crown = v.y;
+    }
+  });
+  if (!(crown > box.min.y)) crown = box.max.y;
+  return { minY: box.min.y, crown, midX, midZ: (box.min.z + box.max.z) * 0.5 };
+}
 function fit(root) {
   root.scale.setScalar(1);
   root.position.set(0, 0, 0);
-  root.updateMatrixWorld(true);
-  const box = new THREE.Box3().setFromObject(root);
-  const h = (box.max.y - box.min.y) || 1;
-  root.scale.setScalar(TARGET_H / h);
-  root.updateMatrixWorld(true);
-  const fitted = new THREE.Box3().setFromObject(root);
-  const c = fitted.getCenter(new THREE.Vector3());
-  root.position.x -= c.x;
-  root.position.z -= c.z;
-  root.position.y -= fitted.min.y;
+  let m = measureCrown(root);
+  const h = (m.crown - m.minY) || 1;
+  root.scale.setScalar(VINIL_HEAD_TOP / h);
+  m = measureCrown(root);
+  root.position.x -= m.midX;
+  root.position.z -= m.midZ;
+  root.position.y -= m.minY;
 }
 
 // ---------- esqueleto ----------
