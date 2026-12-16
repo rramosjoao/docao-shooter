@@ -131,6 +131,7 @@ import { CLASS_COUNT, clampClassIndex, clampKit, classLoad, compare, defaultKit,
 import { fillBench, fillChips, fillSheet } from './classes-ui.js';
 import { createArsenal } from './arsenal-ui.js?v=knife-models';
 import { initQuartel, quartelOn, quartelStart, quartelStop, quartelTick, quartelKey, quartelNet, quartelRetry } from './quartel.js';
+import { vinilDollOn, makeVinilDoll } from './vinil-doll.js';
 import { QUARTEL, isQuartel } from './shared/quartel.js';
 import { skinChannel, ownedWeaponSkins, equippedWeaponSkin, unlockedKnifeModels } from './shared/arsenal-skins.js?v=knife-models';
 
@@ -1548,9 +1549,12 @@ function deathCam(p, dt) { // 3ª pessoa: primeiro olhando para quem matou; depo
   camera.lookAt(camTgt);
 }
 function ensureGhost(skinId) {
-  if (!ghost || ghost.skin !== skinId) {
+  // ?boneco=vinil: o corpo em 3ª pessoa (Quartel, morte, dança) vira o GLB. O Docão procedural continua o padrão.
+  const vinil = vinilDollOn();
+  const key = vinil ? 'vinil' : skinId;
+  if (!ghost || ghost.skin !== key) {
     if (ghost) { resetVictoryPose(ghost.model); scene.remove(ghost.model.group); }
-    ghost = { skin: skinId, model: makeDocao(getSkin(skinId)) };
+    ghost = { skin: key, model: vinil ? makeVinilDoll() : makeDocao(getSkin(skinId)) };
     if (ghost.model.snout) ghost.model.snoutBase = ghost.model.snout.scale.clone();
     scene.add(ghost.model.group);
   }
