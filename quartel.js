@@ -227,7 +227,11 @@ export function quartelKey(e) {
   if (e.code === 'KeyQ' && !e.repeat) { openPanel('embarque'); return true; }
   if (e.code === 'KeyF' && !e.repeat) { if (H.lookFront) H.lookFront(); return true; } // ver a frente do próprio boneco; o mouse continua girando o corpo
   if (e.code === 'KeyV' && !e.repeat && vinilDollOn()) { if (H.fpToggle) H.fpToggle(); return true; } // primeira pessoa só do vinil
-  if (e.code === 'KeyR' && !e.repeat && vinilDollOn() && H.fpOn && H.fpOn()) { if (H.fpReload) H.fpReload(); return true; }
+  if (e.code === 'KeyR' && !e.repeat && vinilDollOn()) {
+    if (H.fpOn && H.fpOn()) { if (H.fpReload) H.fpReload(); }
+    else if (H.vinilReload) H.vinilReload();
+    return true;
+  }
   return COMBAT_KEYS.has(e.code);
 }
 

@@ -1688,6 +1688,10 @@ function frameVictoryCam() {
 // Dança no meio da partida (B, quando a tecla está livre). O Docão aparece em 3ª pessoa e a arma não dispara até o tempo acabar.
 const emote = { on: false, until: 0, clock: 0, model: null };
 function startEmote() {
+  if (vinilDollOn() && quartelOn() && player && player.alive && !chatTyping()) {
+    const m = ensureGhost(player.skinId).model;
+    if (m.vinilToggleDance) { m.vinilToggleDance(); return; }
+  }
   if (chatTyping() || state !== 'playing' || !player || !player.alive || emote.on || (invMode() && !isHistoria(mode)) || invPick) return; // nada de dança na Invasão clássica. No Modo história a tecla é N.
   if (gunner || predator || nukeAt || radioCall) return;
   const model = ensureGhost(player.skinId).model;
@@ -7643,6 +7647,7 @@ initQuartel({ // Quartel (hub social): ganchos pro quartel.js (que não enxerga 
   fpToggle: () => quartelVinilHands(),
   fpOn: () => !!(vinilDollOn() && qCam.fp),
   fpReload: () => { if (qCam.fp && vinilHands) vinilHands.reload(); },
+  vinilReload: () => { if (ghost && ghost.model && ghost.model.vinilReload) ghost.model.vinilReload(); },
   send: (o) => { if (online && online.net) online.net.send(o); },
   groundAt: (x, z) => { try { return groundAt(x, z, 3); } catch (e) { return 0; } },
 });
@@ -8506,7 +8511,10 @@ canvas.addEventListener('mousedown', (e) => {
   if ((player && !player.alive) || invPick) return; // morto ou com o painel de armas (B) aberto: o clique no jogo NÃO recaptura o mouse, o cursor fica livre pra clicar nas armas (volta ao renascer/fechar o B)
   if (chatTyping()) closeChat(false);
   if (e.button === 2) e.preventDefault(); // senão o navegador solta o mouse ao abrir o menu
-  if (e.button === 0 && quartelOn() && qCam.fp && vinilDollOn() && !quartelPanelOpen()) vinilHands && vinilHands.shoot();
+  if (e.button === 0 && quartelOn() && vinilDollOn() && !quartelPanelOpen()) {
+    if (qCam.fp) { if (vinilHands) vinilHands.shoot(); }
+    else if (ghost && ghost.model && ghost.model.vinilShot) ghost.model.vinilShot();
+  }
   if (e.button === 0 && (document.pointerLockElement || !deathUnlock)) { mouseDown = true; firedThisPress = false; armUtil('left'); }
   if (e.button === 2 && (document.pointerLockElement || !deathUnlock)) { rightDown = true; rightFired = false; rightStale = false; armUtil('right'); }
   if (!document.pointerLockElement) lockPointer();
@@ -12745,6 +12753,7 @@ function quartelThirdPerson(p, dt) {
     camera.rotation.set(p.pitch, p.yaw, 0);
     showVinilFp();
     vinilHands.tick(dt, speed);
+    if (m.tickVinil) m.tickVinil(dt, speed);
     qCam.vis = false;
     return;
   }
@@ -12758,7 +12767,8 @@ function quartelThirdPerson(p, dt) {
     qCam.walk += dt * qCam.speed * 9;
     m.group.visible = true; m.group.scale.set(1, 1, 1);
     m.group.rotation.order = 'XYZ'; m.group.rotation.set(0, p.yaw + Math.PI, 0);
-    m.group.position.set(p.pos.x, p.pos.y + (p.onGround ? Math.abs(Math.sin(qCam.walk)) * 0.07 * qCam.speed : 0), p.pos.z);
+    const bob = m.vinil ? 0 : (p.onGround ? Math.abs(Math.sin(qCam.walk)) * 0.07 * qCam.speed : 0);
+    m.group.position.set(p.pos.x, p.pos.y + bob, p.pos.z);
     if (m.legs && m.legs.length >= 2) { m.legs[0].rotation.x = Math.sin(qCam.walk) * 0.6 * qCam.speed; m.legs[1].rotation.x = -m.legs[0].rotation.x; }
   } else { m._qDance = true; m.group.visible = true; } // dançando: o stepEmote faz a pose no mesmo modelo
   if (m.guns) for (const gun of m.guns) if (gun) { gun.visible = false; if (gun.userData.twin) gun.userData.twin.visible = false; }
@@ -12789,7 +12799,7 @@ function quartelThirdPerson(p, dt) {
   camera.rotation.set(p.pitch, yaw, 0);
   if (Math.min(d, qCam.dist) < 1.3) m.group.visible = false; // câmera colada (parede atrás): esconde o corpo pra não ver por dentro da cabeça
   qCam.want = d; qCam.vis = m.group.visible;
-  if (m.tickVinil) m.tickVinil(dt);
+  if (m.tickVinil) m.tickVinil(dt, Math.hypot(p.vel.x, p.vel.z));
   if (m.vinil && (!m._vinilLog || performance.now() > m._vinilLog)) {
     m._vinilLog = performance.now() + 2000;
     const groups = [];
