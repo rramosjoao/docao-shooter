@@ -7646,8 +7646,8 @@ initQuartel({ // Quartel (hub social): ganchos pro quartel.js (que não enxerga 
   lookFront: () => quartelLookFront(),
   fpToggle: () => quartelVinilHands(),
   fpOn: () => !!(vinilDollOn() && qCam.fp),
-  fpReload: () => { if (qCam.fp && vinilHands) vinilHands.reload(); },
-  vinilReload: () => { if (ghost && ghost.model && ghost.model.vinilReload) ghost.model.vinilReload(); },
+  fpReload: () => vinilBothReload(),
+  vinilReload: () => vinilBothReload(),
   send: (o) => { if (online && online.net) online.net.send(o); },
   groundAt: (x, z) => { try { return groundAt(x, z, 3); } catch (e) { return 0; } },
 });
@@ -12730,6 +12730,11 @@ function hidePlaceBot(b) { // Escondido bot: escolhe um canto do mapa longe do s
 // (yaw e pitch), desloca pro ombro direito e mostra o Docão do próprio jogador (o mesmo "ghost" da morte/dança/vitória).
 const qCam = { on: false, walk: 0, dist: 0, want: 0, vis: false, front: false, orbit: 0, fp: false };
 let vinilHands = null;
+function vinilBothReload() {
+  if (!vinilHands) vinilHands = createVinilFp();
+  vinilHands.reload();
+  if (ghost && ghost.model && ghost.model.vinilReload) ghost.model.vinilReload();
+}
 function showVinilFp() {
   if (!vinilHands) vinilHands = createVinilFp();
   // Cena da arma: FOV 60, desenhada com o depth limpo, então a mão não entra na parede.
@@ -12752,7 +12757,7 @@ function quartelThirdPerson(p, dt) {
     camera.position.set(p.pos.x, p.pos.y + vinilEyeY(), p.pos.z);
     camera.rotation.set(p.pitch, p.yaw, 0);
     showVinilFp();
-    vinilHands.tick(dt, speed);
+    vinilHands.tick(dt, speed, p.crouch || 0);
     if (m.tickVinil) m.tickVinil(dt, speed);
     qCam.vis = false;
     return;
@@ -12800,6 +12805,7 @@ function quartelThirdPerson(p, dt) {
   if (Math.min(d, qCam.dist) < 1.3) m.group.visible = false; // câmera colada (parede atrás): esconde o corpo pra não ver por dentro da cabeça
   qCam.want = d; qCam.vis = m.group.visible;
   if (m.tickVinil) m.tickVinil(dt, Math.hypot(p.vel.x, p.vel.z));
+  if (vinilHands) vinilHands.tick(dt, Math.hypot(p.vel.x, p.vel.z), p.crouch || 0);
   if (m.vinil && (!m._vinilLog || performance.now() > m._vinilLog)) {
     m._vinilLog = performance.now() + 2000;
     const groups = [];

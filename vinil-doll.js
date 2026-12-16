@@ -11,7 +11,6 @@ const FLAG = (() => {
 export const vinilDollOn = () => FLAG;
 
 const GLB_URL = new URL('./assets/docao-mixamo/docao-vinil-anim.glb', import.meta.url).href;
-const PACK_URL = new URL('./assets/docao-neutro/mochila.glb', import.meta.url).href;
 
 // Topo do crânio do Docão procedural, sem orelha e sem tufinho.
 export const VINIL_HEAD_TOP = 2.04;
@@ -101,10 +100,8 @@ function load(model, fit) {
       model.rigged = true;
       model.group.userData.rigged = true;
       model.group.userData.ready = true;
-      const spine = bones.mixamorigSpine2 || bones.mixamorigSpine1;
       const head = bones.mixamorigHead;
       const spots = attachmentSpots(mesh);
-      if (spine) attachBackpack(spine);
       if (head) {
         try {
           model._face = attachVinilFace(head, mesh.material.map);
@@ -296,35 +293,4 @@ function putOnBone(obj, bone, spot, scalar, worldQuat) {
   const parentQ = new THREE.Quaternion();
   bone.getWorldQuaternion(parentQ);
   obj.quaternion.copy(parentQ.invert()).multiply(worldQuat);
-}
-
-function attachBackpack(bone) {
-  import('./vendor/GLTFLoader.js').then(({ GLTFLoader }) => {
-    new GLTFLoader().load(PACK_URL, (gltf) => {
-      const obj = gltf.scene;
-      obj.name = 'mochila';
-      obj.traverse((o) => {
-        if (!o.isMesh) return;
-        if (o.geometry && !o.geometry.attributes.normal) o.geometry.computeVertexNormals();
-        const src = o.material;
-        const map = src && src.map ? src.map : null;
-        if (map) { map.colorSpace = THREE.SRGBColorSpace; map.flipY = false; map.needsUpdate = true; }
-        o.material = new THREE.MeshLambertMaterial({ map, color: 0xffffff, side: THREE.FrontSide });
-        if (src && src.dispose) src.dispose();
-        o.castShadow = true;
-        o.frustumCulled = false;
-        o.name = 'mochila';
-      });
-      // O osso herda a escala 0,01 da Armature. 42 deixa a mochila na altura das costas.
-      bone.add(obj);
-      let rig = bone;
-      while (rig.parent && rig.name !== 'docao-vinil') rig = rig.parent;
-      rig.updateWorldMatrix(true, true);
-      const spot = rig.localToWorld(new THREE.Vector3(0, 1.08, -0.42));
-      const faceBack = new THREE.Quaternion();
-      rig.getWorldQuaternion(faceBack);
-      faceBack.multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.PI));
-      putOnBone(obj, bone, spot, 42, faceBack);
-    }, undefined, (err) => { console.warn('Boneco de vinil: mochila falhou', err); });
-  });
 }
