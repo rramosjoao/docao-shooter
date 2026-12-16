@@ -12722,9 +12722,10 @@ function hidePlaceBot(b) { // Escondido bot: escolhe um canto do mapa longe do s
 // (yaw e pitch), desloca pro ombro direito e mostra o Docão do próprio jogador (o mesmo "ghost" da morte/dança/vitória).
 const qCam = { on: false, walk: 0, dist: 0, want: 0, vis: false, front: false, orbit: 0, fp: false };
 let vinilHands = null;
-function showVinilFp(cam) {
+function showVinilFp() {
   if (!vinilHands) vinilHands = createVinilFp();
-  if (vinilHands.group.parent !== cam) cam.add(vinilHands.group);
+  // Cena da arma: FOV 60, desenhada com o depth limpo, então a mão não entra na parede.
+  if (vinilHands.group.parent !== fpScene) fpScene.add(vinilHands.group);
   vinilHands.group.visible = true;
 }
 function hideVinilFp() {
@@ -12742,7 +12743,7 @@ function quartelThirdPerson(p, dt) {
     const speed = Math.hypot(p.vel.x, p.vel.z);
     camera.position.set(p.pos.x, p.pos.y + 1.85, p.pos.z);
     camera.rotation.set(p.pitch, p.yaw, 0);
-    showVinilFp(camera);
+    showVinilFp();
     vinilHands.tick(dt, speed);
     qCam.vis = false;
     return;
