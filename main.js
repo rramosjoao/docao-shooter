@@ -5364,10 +5364,13 @@ function finishVinilPistolView(dt) {
     hands.group.rotation.set(0, 0, 0);
     hands.group.scale.set(1, 1, 1);
     const frame = hands.update({
-      weapon: vinilFpKey(wi), reload: fp.vinilRel && !w.melee ? fp.vinilRel.k : -1,
-      mag: wi === PISTOL ? fp.pMag : wi === 0 ? fp.rMag : null, slide: fp.slide, kick: fp.kick,
-      boltHand: gun.userData.boltHand, boltW: wi === SNIPER_W ? vinilBoltWeight(gun) : 0,
-      knifePiv: fp.kpiv, knife: fp.kpiv && fp.kpiv.children.find((c) => c.userData.knifeSkin), cam: fpCam, ch: wi === 0 ? fp.rCh : null,
+      weapon: vinilFpKey(wi), reload: fp.vinilRel && !w.melee ? fp.vinilRel.k : -1, dt, time: gameTime, ads, root: fp.root,
+      mag: wi === PISTOL ? fp.pMag : wi === 0 ? fp.rMag : null, slide: fp.slide, kick: fp.kick, kickAge: fp.kickAge || 0,
+      boltHand: gun.userData.boltHand, boltW: wi === SNIPER_W ? vinilBoltWeight(gun) : 0, actionK: fp.actionT > 0 ? 1 - fp.actionT / (fp.actionLen || 1) : 0,
+      drawK: fp.vinilDrawUntil > gameTime ? 1 - (fp.vinilDrawUntil - gameTime) / (fp.vinilDrawDur || 0.42) : 1,
+      knifePiv: fp.kpiv, knifeRig: fp.kr, knifeT: fp.knifeT, knifeKind: fp.knifeKind, knifeDrawT: fp.knifeDrawT,
+      knife: fp.kpiv && fp.kpiv.children.find((c) => c.userData.knifeSkin), cam: fpCam, ch: wi === 0 ? fp.rCh : null,
+      bob: fp.bob, swayX: fp.swayX || 0, swayY: fp.swayY || 0, strafe: fp.strafe || 0, moving: !!(player && Math.hypot(player.vel.x, player.vel.z) > 1 && player.onGround),
     });
     if (frame) {
       fp.root.position.x += frame.x || 0;
