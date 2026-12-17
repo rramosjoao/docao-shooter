@@ -762,6 +762,8 @@ function holdWeapon(model, gun, kind) {
   const local = new THREE.Matrix4().copy(ref).invert().multiply(want);
   local.decompose(gun.position, gun.quaternion, gun.scale);
   gun.visible = true;
+  // malha presa num osso: a caixa de corte fica na pose de bind, então nunca descarta por frustum
+  gun.traverse((o) => { if (o.isMesh) o.frustumCulled = false; });
   hand.add(gun);
   model._held = { gun, kind, muzzle };
 }
