@@ -133,6 +133,8 @@ import { createArsenal } from './arsenal-ui.js?v=knife-models';
 import { initQuartel, quartelOn, quartelPanelOpen, quartelStart, quartelStop, quartelTick, quartelKey, quartelNet, quartelRetry } from './quartel.js';
 import { vinilDollOn, makeVinilDoll, vinilEyeY, vinilFitK, tickVinilShowcase, hideVinilShowcase } from './vinil-doll.js';
 import { createVinilFp, preloadVinilFp } from './vinil-fp.js';
+import { tickVinilTargets } from './vinil-targets.js'; // DOC-53: alvos de tiro do Quartel (só ?boneco=vinil)
+const VT_HOOKS = { get scene() { return scene; }, get camera() { return camera; }, get player() { return player; }, groundAt: (x, z) => { try { return groundAt(x, z, 3); } catch (e) { return 0; } }, wallDistance: (o, d, far) => wallDistance(o, d, far), panel: () => quartelPanelOpen(), weapon: () => vinilFpKey(vinilFpWeapon()) };
 import { QUARTEL, isQuartel } from './shared/quartel.js';
 import { skinChannel, ownedWeaponSkins, equippedWeaponSkin, unlockedKnifeModels } from './shared/arsenal-skins.js?v=knife-models';
 
@@ -8806,6 +8808,7 @@ function loop() {
     xiexieSweep();
     if (online) netTick(dt);
     if (quartelOn()) quartelTick(dt);
+    tickVinilTargets(dt, quartelOn() && vinilDollOn(), quartelOn() ? VT_HOOKS : null); // DOC-53: alvos (só ?boneco=vinil)
     for (const e of entities) if (!e.isPlayer) updateBot(e, dt);
     updateFootsteps(dt);
     if (gasSim && !online) stepGasLocal();
