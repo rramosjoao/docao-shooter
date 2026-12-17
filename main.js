@@ -13061,7 +13061,7 @@ function quartelThirdPerson(p, dt) {
   }
   qCam.want = d; qCam.vis = m.group.visible;
   if (m.vinil && vinilTpView()) vinilTpStep(m, dt);
-  if (m.tickVinil) m.tickVinil(dt, Math.hypot(p.vel.x, p.vel.z), p.crouch || 0, m.vinil && vinilTpView() ? { pitch: p.pitch } : null);
+  if (m.tickVinil) { const _fy = -Math.sin(p.yaw), _fz = -Math.cos(p.yaw), _rx = Math.cos(p.yaw), _rz = -Math.sin(p.yaw); m.tickVinil(dt, Math.hypot(p.vel.x, p.vel.z), p.crouch || 0, m.vinil && vinilTpView() ? { pitch: p.pitch } : null, { fwd: p.vel.x * _fy + p.vel.z * _fz, right: p.vel.x * _rx + p.vel.z * _rz }); }
   if (m.vinil) tickVinilShowcase(scene, dt);
   if (m.vinil && (!m._vinilLog || performance.now() > m._vinilLog)) {
     m._vinilLog = performance.now() + 2000;
