@@ -6420,11 +6420,11 @@ function updatePlayer(dt) {
   const vamp = ultOn && p.ultForm === 'vampiro';
   const bebado = ultOn && p.ultForm === 'bebado';
   stepCrouch(p, (p.down || p.tank || p.big || vamp) ? 0 : (!guiding && !chatTyping() && (keys.ShiftLeft || keys.ShiftRight) ? 1 : 0), dt, PHYS);
-  const vinilAim = vinilPistolView() ? p.weapon : null; // vinil em 1ª pessoa: mira com a arma que está na mão dele
+  const vinilAim = (vinilPistolView() || vinilTpView()) ? p.weapon : null; // vinil (1ª ou 3ª pessoa): mira com a arma que está na mão dele
   if (vinilAim !== null) p.weapon = vinilFpWeapon();
   try {
   const bolting = fp.actionT > 0 && WEAPONS[p.weapon].bolt;
-  updateAds(dt, !p.utilSel && !p.down && !guiding && !bolting && !emote.on && !isKnife(p.weapon) && !isSaber(p.weapon) && !WEAPONS[p.weapon].noAds && (rightDown || (vinilAim !== null && vinilRmb)) && p.reloadEnd <= gameTime && p.switchEnd <= gameTime && !(vinilAim !== null && (fp.vinilRel || fp.vinilDrawUntil > gameTime))); // minigun sem zoom: o botão direito só embala. Caído não mira. Granada na mão: o direito joga na força mínima.
+  updateAds(dt, !p.utilSel && !p.down && !guiding && !bolting && !emote.on && !isKnife(p.weapon) && !isSaber(p.weapon) && !WEAPONS[p.weapon].noAds && (rightDown || (vinilAim !== null && vinilRmb)) && p.reloadEnd <= gameTime && p.switchEnd <= gameTime && !(vinilAim !== null && (fp.vinilRel || vinilTp.rel || fp.vinilDrawUntil > gameTime))); // minigun sem zoom: o botão direito só embala. Caído não mira. Granada na mão: o direito joga na força mínima.
   } finally { if (vinilAim !== null) p.weapon = vinilAim; }
   if (p.weapon !== MINIGUN && p.mgHeat) { p.mgHeat = Math.max(0, p.mgHeat - WEAPONS[MINIGUN].spin.cool * dt); if (p.mgHeat <= 0) p.mgHot = false; } // guardada também esfria
   saberSfx.hum(isSaber(p.weapon) && !guiding);
@@ -8618,9 +8618,10 @@ canvas.addEventListener('mousedown', (e) => {
   if ((player && !player.alive) || invPick) return; // morto ou com o painel de armas (B) aberto: o clique no jogo NÃO recaptura o mouse, o cursor fica livre pra clicar nas armas (volta ao renascer/fechar o B)
   if (chatTyping()) closeChat(false);
   if (e.button === 2) e.preventDefault(); // senão o navegador solta o mouse ao abrir o menu
-  if (e.button === 2 && quartelOn() && vinilDollOn() && qCam.fp) vinilRmb = true;
+  if (e.button === 2 && quartelOn() && vinilDollOn() && (qCam.fp || vinilTpView())) vinilRmb = true;
   if (e.button === 0 && quartelOn() && vinilDollOn() && !quartelPanelOpen()) {
     if (qCam.fp) { vinilLmb = true; vinilFpShoot(); }
+    else if (vinilTpView()) { vinilLmb = true; vinilTpShoot(); } // 3ª pessoa do vinil: atira com a arma na mão do boneco
     else if (ghost && ghost.model && ghost.model.vinilShot) ghost.model.vinilShot();
   }
   if (e.button === 0 && (document.pointerLockElement || !deathUnlock)) { mouseDown = true; firedThisPress = false; armUtil('left'); }
@@ -12866,11 +12867,11 @@ function vinilFpShoot() {
   gunShot(w, 1, 0, 0, 0);
   if (w.bolt) { try { playSniperBolt(w, 0.9, 0, 0); } catch (e) { /* ferrolho segue sem som */ } fp.actionT = fp.actionLen = w.rate; }
 }
-function vinilPickWeapon(slot) { // 1-4 no Quartel em 1ª pessoa do vinil
-  if (!vinilDollOn() || !qCam.fp) return;
+function vinilPickWeapon(slot) { // 1-4 no Quartel do vinil (1ª e 3ª pessoa usam a mesma arma)
+  if (!vinilDollOn() || !(qCam.fp || vinilTpView())) return;
   const wi = VINIL_FP_W[slot - 1];
   if (wi == null || wi === vinilFpWeapon()) return;
-  fp.vinilW = wi; fp.vinilRel = null; fp.actionT = 0; fp.kick = 0;
+  fp.vinilW = wi; fp.vinilRel = null; fp.actionT = 0; fp.kick = 0; vinilTp.rel = null;
   fp.vinilDrawUntil = gameTime + 0.42; fp.vinilDrawDur = 0.42;
   if (wi === KNIFE) { fp.knifeDrawT = MELEE.draw + 0.1; fp.knifeT = 99; try { sfx.knifeDraw(0.8); } catch (e) { /* saca sem som */ } }
   flashMsg(WEAPONS[wi].short);
@@ -12884,7 +12885,92 @@ function vinilBothReload() {
     fp.reloadVar = Math.random();
     try { reloadSfx(w, 1); } catch (e) { /* recarga visual segue sem o som */ }
   }
+  if (vinilTpView()) { vinilTpReload(); return; } // 3ª pessoa com arma: recarga no tempo da arma
   if (ghost && ghost.model && ghost.model.vinilReload) ghost.model.vinilReload();
+}
+// ---------------- 3ª pessoa armada do vinil (Quartel, ?boneco=vinil) ----------------
+// As mesmas 4 armas da 1ª pessoa (1 fuzil, 2 pistola, 3 faca, 4 sniper). Na mão do boneco vai uma cópia
+// do modelo de 3ª pessoa do próprio jogo (o mesmo dos outros jogadores), sem mudar nada na arma.
+const vinilTp = { guns: {}, mag: {}, rel: null, hud: null, src: null };
+const vinilTpDir = new V3(), vinilTpFrom = new V3(), vinilTpMz = new V3();
+function vinilTpView() { return !!(player && player.alive && vinilDollOn() && quartelOn() && qCam.on && !qCam.fp); }
+function vinilTpGun(wi) {
+  if (vinilTp.guns[wi]) return vinilTp.guns[wi];
+  let src = player && player.model && player.model.guns && player.model.guns[wi];
+  if (!src) { vinilTp.src = vinilTp.src || makeDocao(getSkin(DEFAULT_SKIN)); src = vinilTp.src.guns[wi]; }
+  if (!src) return null;
+  const gun = src.clone(true);
+  gun.name = 'vinil-arma-' + vinilFpKey(wi);
+  gun.traverse((o) => { if (o.isMesh) o.castShadow = true; });
+  return (vinilTp.guns[wi] = gun);
+}
+function vinilTpMag(wi) {
+  if (vinilTp.mag[wi] == null) vinilTp.mag[wi] = WEAPONS[wi].mag || 0;
+  return vinilTp.mag[wi];
+}
+function vinilTpReload() {
+  const wi = vinilFpWeapon(), w = WEAPONS[wi], m = ghost && ghost.model;
+  if (w.melee || vinilTp.rel || (w.bolt && fp.actionT > 0) || vinilTpMag(wi) >= (w.mag || 0)) return;
+  vinilTp.rel = { t: 0, len: w.reload || 1.1, wi };
+  try { reloadSfx(w, 1); } catch (e) { /* recarga segue sem o som */ }
+  if (m && m.vinilReload) m.vinilReload(vinilTp.rel.len);
+}
+function vinilTpShoot() {
+  if (!vinilTpView() || quartelPanelOpen()) return;
+  const wi = vinilFpWeapon(), w = WEAPONS[wi], m = ghost && ghost.model;
+  if (!m || vinilTp.rel) return;
+  if (gameTime < (fp.vinilNext || 0) || fp.vinilDrawUntil > gameTime) return;
+  if (w.bolt && fp.actionT > 0) return;
+  if (!w.melee && w.mag && vinilTpMag(wi) <= 0) { vinilTpReload(); return; }
+  fp.vinilNext = gameTime + (w.rate || 0.16);
+  if (w.melee) { // faca: corte com o braço do boneco
+    if (m.vinilSlash) m.vinilSlash();
+    try { sfx.knife(1, 'slash'); } catch (e) { /* golpe segue sem som */ }
+    return;
+  }
+  vinilTp.mag[wi]--;
+  if (m.vinilShot) m.vinilShot();
+  gunShot(w, 1, 0, 0, 0);
+  if (w.bolt) { try { playSniperBolt(w, 0.9, 0, 0); } catch (e) { /* ferrolho segue sem som */ } fp.actionT = fp.actionLen = w.rate; }
+  // o tiro vai pro centro da tela (mira); o rastro sai do cano da arma na mão do boneco
+  camera.getWorldDirection(vinilTpDir);
+  vinilTpFrom.copy(camera.position);
+  const skip = Math.max(0, (player.pos.x - vinilTpFrom.x) * vinilTpDir.x + (player.pos.z - vinilTpFrom.z) * vinilTpDir.z);
+  vinilTpFrom.addScaledVector(vinilTpDir, skip); // parede entre a câmera e o boneco não conta
+  const hit = wallDistance(vinilTpFrom, vinilTpDir, w.range || 140);
+  const end = hit ? hit.point.clone() : vinilTpFrom.clone().addScaledVector(vinilTpDir, w.range || 140);
+  const muzzle = (m.vinilMuzzle && m.vinilMuzzle(vinilTpMz)) ? vinilTpMz.clone() : vinilTpFrom.clone();
+  tracer(muzzle, end, !!w.scope);
+  puff(muzzle, 0xffd27a);
+  if (hit && hit.face) {
+    const n = hit.face.normal.clone().applyNormalMatrix(new THREE.Matrix3().getNormalMatrix(hit.object.matrixWorld));
+    if (n.dot(vinilTpDir) > 0) n.negate();
+    bulletHole({ p: hit.point, n, out: true });
+  }
+  if (vinilTp.mag[wi] <= 0) vinilTpReload(); // pente vazio: recarrega sozinho
+}
+function vinilTpScoped() { const w = WEAPONS[vinilFpWeapon()]; return !!(w.scope && ads >= (w.scopeAt > 0 ? w.scopeAt : 0.85) && !(w.bolt && fp.actionT > 0)); }
+function vinilTpHud(on) {
+  document.body.classList.toggle('vinil-tp-arma', !!on);
+  let el = vinilTp.hud;
+  if (!el && on) { el = vinilTp.hud = document.createElement('div'); el.id = 'vinilTpAmmo'; document.body.appendChild(el); }
+  if (!el) return;
+  el.style.display = on ? '' : 'none';
+  if (!on) return;
+  const wi = vinilFpWeapon(), w = WEAPONS[wi];
+  const txt = w.melee ? w.short : w.short + ' · ' + (vinilTp.rel ? 'recarregando…' : vinilTpMag(wi) + ' / ' + (w.mag || 0));
+  if (el.textContent !== txt) el.textContent = txt;
+}
+function vinilTpStep(m, dt) { // todo quadro da 3ª pessoa do vinil: arma na mão, recarga, rajada do fuzil, HUD
+  const wi = vinilFpWeapon(), w = WEAPONS[wi];
+  if (m.vinilHold) m.vinilHold(vinilTpGun(wi), vinilFpKey(wi));
+  if (vinilTp.rel) {
+    vinilTp.rel.t += dt;
+    if (vinilTp.rel.wi !== wi) vinilTp.rel = null;
+    else if (vinilTp.rel.t >= vinilTp.rel.len) { vinilTp.mag[wi] = w.mag || 0; vinilTp.rel = null; }
+  }
+  if (vinilLmb && w.auto && !quartelPanelOpen()) vinilTpShoot();
+  vinilTpHud(true);
 }
 function showVinilFp() {
   ensureVinilHands();
@@ -12914,13 +13000,15 @@ function quartelThirdPerson(p, dt) {
     const speed = Math.hypot(p.vel.x, p.vel.z);
     camera.position.set(p.pos.x, p.pos.y + vinilEyeY() * stanceScale(p.crouch || 0), p.pos.z);
     camera.rotation.set(p.pitch, p.yaw, 0);
+    vinilTp.rel = null; vinilTpHud(false);
     showVinilFp();
     if (m.tickVinil) m.tickVinil(dt, speed, p.crouch || 0);
     tickVinilShowcase(scene, dt);
     qCam.vis = false;
     return;
   }
-  hideVinilFp();
+  if (fp.vinilFpLive) hideVinilFp(); // saiu da 1ª pessoa (só na troca: todo quadro zerava os botões do mouse e a 3ª pessoa não segurava o clique)
+  else stowVinilHands();
   if (!emote.on) { // andando/parado: pose normal, de costas pra câmera (o modelo olha pra +Z; o olhar do jogador é -Z girado pelo yaw)
     if (m._qDance) { resetVictoryPose(m); m._qDance = false; }
     hideVictoryGuns(m);
@@ -12949,7 +13037,8 @@ function quartelThirdPerson(p, dt) {
   // Vista F do vinil: a câmera era a do Docão, com o boneco alto demais. Desce e chega junto com a nova altura.
   const fk = vinilDollOn() && qCam.front ? vinilFitK() : 1;
   const crouchDrop = m.vinil ? (1 - 0.22 * (p.crouch || 0)) : 1;
-  const pivotY = QC.pivotY * fk * crouchDrop, dist = QC.dist * fk, lift = QC.lift * fk;
+  const adsK = m.vinil && vinilTpView() ? ads : 0; // vinil mirando em 3ª pessoa: câmera chega mais perto do ombro
+  const pivotY = QC.pivotY * fk * crouchDrop, dist = QC.dist * fk * (1 - 0.35 * adsK), lift = QC.lift * fk;
   qPivot.set(p.pos.x + rx * QC.shoulder * 0.6, p.pos.y + pivotY, p.pos.z + rz * QC.shoulder * 0.6);
   qWant.set(qPivot.x - fx * dist + rx * QC.shoulder, qPivot.y - fy * dist + lift, qPivot.z - fz * dist + rz * QC.shoulder);
   qDir.copy(qWant).sub(qPivot); const len = qDir.length() || 1; qDir.multiplyScalar(1 / len);
@@ -12962,8 +13051,14 @@ function quartelThirdPerson(p, dt) {
   camera.position.copy(qPivot).addScaledVector(qDir, Math.min(d, qCam.dist));
   camera.rotation.set(p.pitch, yaw, 0);
   if (Math.min(d, qCam.dist) < 1.3) m.group.visible = false; // câmera colada (parede atrás): esconde o corpo pra não ver por dentro da cabeça
+  if (m.vinil && vinilTpView() && vinilTpScoped()) { // luneta da sniper em 3ª pessoa: olha pelo olho do boneco
+    camera.position.set(p.pos.x, p.pos.y + vinilEyeY() * stanceScale(p.crouch || 0), p.pos.z);
+    camera.rotation.set(p.pitch, p.yaw, 0);
+    m.group.visible = false;
+  }
   qCam.want = d; qCam.vis = m.group.visible;
-  if (m.tickVinil) m.tickVinil(dt, Math.hypot(p.vel.x, p.vel.z), p.crouch || 0);
+  if (m.vinil && vinilTpView()) vinilTpStep(m, dt);
+  if (m.tickVinil) m.tickVinil(dt, Math.hypot(p.vel.x, p.vel.z), p.crouch || 0, m.vinil && vinilTpView() ? { pitch: p.pitch } : null);
   if (m.vinil) tickVinilShowcase(scene, dt);
   if (m.vinil && (!m._vinilLog || performance.now() > m._vinilLog)) {
     m._vinilLog = performance.now() + 2000;
@@ -12990,11 +13085,11 @@ function quartelVinilHands() { // V no Quartel, só com ?boneco=vinil
   if (!vinilDollOn()) return;
   qCam.fp = !qCam.fp;
   if (!qCam.fp) hideVinilFp();
-  flashMsg(qCam.fp ? 'Primeira pessoa · 1 fuzil · 2 pistola · 3 faca · 4 sniper · clique atira · R recarrega · V volta' : 'Terceira pessoa');
+  flashMsg(qCam.fp ? 'Primeira pessoa · 1 fuzil · 2 pistola · 3 faca · 4 sniper · clique atira · R recarrega · V volta' : 'Terceira pessoa · 1 fuzil · 2 pistola · 3 faca · 4 sniper · clique atira · botão direito mira · R recarrega');
 }
 function quartelHideSelf() { // saiu do Quartel (partida, menu): volta pra 1ª pessoa e esconde o Docão local
   if (!qCam.on) return; qCam.on = false; qCam.dist = 0; qCam.front = false; qCam.orbit = 0; qCam.fp = false; hideVinilFp();
-  if (vinilDollOn()) hideVinilShowcase();
+  if (vinilDollOn()) { hideVinilShowcase(); vinilTp.rel = null; vinilTpHud(false); }
   if (ghost && ghost.model && !emote.on && !victory.on && !deathCamState.on && !digView) { if (ghost.model._qDance) { resetVictoryPose(ghost.model); ghost.model._qDance = false; } ghost.model.group.visible = false; }
 }
 function hideThirdPerson(p) {

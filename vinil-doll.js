@@ -32,6 +32,13 @@ const FADE = 0.2;
 const CLIPS = ['idle', 'walk', 'run', 'dance', 'reload', 'crouch_walk'];
 const CROUCH_LIFT = 0.04;
 const CROUCH_FRAME = 0;
+// Clipes divididos pra segurar arma: _L = tudo menos os braços, _U = só ombros/braços/mãos
+const SPLIT_LOW = ['idle', 'walk', 'run', 'crouch_walk'];
+const SPLIT_UP = ['pistol_idle', 'reload'];
+const ARM_TRACK = /^mixamorig(Left|Right)(Shoulder|Arm|ForeArm|Hand)/;
+// Ponto da pegada (cabo) em cada arma do jogo, no espaço da própria arma (+Z = cano). A arma não muda.
+const GRIP = { pistol: [0, -0.1, -0.06], rifle: [0, -0.11, -0.12], sniper: [0, -0.1, -0.16] };
+const PALM = 0.06; // do punho (osso da mão) ao meio da palma, em metros do mundo
 
 export function makeVinilDoll() {
   const g = new THREE.Group();
@@ -52,10 +59,21 @@ export function makeVinilDoll() {
     vinil: true,
     rigid: false,
     rigged: false,
-    tickVinil(dt, speed, crouch) { tick(model, dt, speed || 0, crouch || 0); },
+    tickVinil(dt, speed, crouch, aim) { tick(model, dt, speed || 0, crouch || 0, aim || null); },
     vinilToggleDance() { if (model._act) model._act.dance = !model._act.dance; },
-    vinilReload() { if (model._act) model._act.reload = true; },
-    vinilShot() { if (model._act) model._act.kick = 1; },
+    vinilReload(len) { // len (s): recarga com arma na mão em 3ª pessoa, no tempo da arma
+      const act = model._act;
+      if (!act) return;
+      if (!act.reload) act.reloadT = 0;
+      act.reload = true;
+      act.reloadLen = len > 0 ? len : 0;
+    },
+    vinilShot() { if (model._act) { model._act.kick = 1; if (model._held) model._act.dance = false; } },
+    // 3ª pessoa com arma (?boneco=vinil no Quartel): a arma do jogo (cópia, intacta) vai na mão direita
+    vinilHold(gun, kind) { holdWeapon(model, gun || null, kind || ''); },
+    vinilSlash() { if (model._act) { model._act.slashT = 1e-4; model._act.dance = false; } },
+    vinilMuzzle(out) { return heldMuzzle(model, out); },
+    vinilHeld() { return model._held ? model._held.kind : ''; },
   };
   g.userData.vinil = true;
   load(model, fit);
@@ -100,6 +118,11 @@ function load(model, fit) {
         action.enabled = true;
         actions[clip.name] = action;
       }
+      // Arma na mão: pernas/tronco do clipe de andar (_L) + braços do pistol_idle/reload (_U)
+      for (const clip of gltf.animations || []) {
+        if (SPLIT_LOW.includes(clip.name)) addSplit(mixer, actions, clip, false);
+        if (SPLIT_UP.includes(clip.name)) addSplit(mixer, actions, clip, true);
+      }
       const idle = actions.idle;
       if (idle) { idle.play(); mixer.update(0.4); }
       groundAndScale(fit, mesh);
@@ -116,6 +139,8 @@ function load(model, fit) {
       model._fitPose = { x: fit.position.x, y: fit.position.y, z: fit.position.z, s: fit.scale.x };
       fit.userData.groundY = fit.position.y;
       rememberSource(model);
+      calibrateHands(model);
+      if (model._wantHold) holdWeapon(model, model._wantHold.gun, model._wantHold.kind);
       const head = bones.mixamorigHead;
       const spots = attachmentSpots(mesh);
       if (head) {
@@ -214,26 +239,32 @@ function vertexRange(mesh) {
   return { minY, minX, maxX, minZ, maxZ, crown };
 }
 
-function tick(model, dt, speed, crouch) {
+function tick(model, dt, speed, crouch, aim) {
   const mixer = model._mixer;
   const actions = model._actions;
   const act = model._act;
   if (!mixer || !actions || !act) return;
+  restoreFix(model);
   const step = Math.max(0, Math.min(0.05, dt || 0));
   act.clock = (act.clock || 0) + step;
   const want = Math.min(1, speed / 4.5);
   act.speed += (want - act.speed) * (1 - Math.exp(-8 * step));
   const low = (crouch || 0) > 0.45;
+  const held = model._held;
   if (act.dance && (speed > 0.8 || low)) act.dance = false;
+  // arma na mão: braços na frente do peito (pistol_idle) por cima do andar. A faca usa a mesma guarda.
+  const gunUp = !!(held && !act.dance);
+  if (held) held.gun.visible = !act.dance;
   if (act.reload) {
     act.reloadT = (act.reloadT || 0) + step;
-    if (act.reloadT >= 3.2) { act.reload = false; act.reloadT = 0; act.name = ''; }
+    const len = gunUp && act.reloadLen ? act.reloadLen : 3.2;
+    if (act.reloadT >= len) { act.reload = false; act.reloadT = 0; if (!gunUp) act.name = ''; }
   } else act.reloadT = 0;
   let name = 'idle';
   let timeScale = 1;
   let once = false;
   let holdCrouch = false;
-  if (act.reload) {
+  if (act.reload && !gunUp) {
     name = 'reload';
     once = true;
   } else if (act.dance) {
@@ -250,13 +281,19 @@ function tick(model, dt, speed, crouch) {
     name = 'walk';
     timeScale = Math.min(1.35, Math.max(0.8, speed / 4.2));
   }
+  if (gunUp && actions[name + '_L']) name += '_L';
   fadeTo(model, name, { once, timeScale });
+  if (gunUp) {
+    const rel = act.reload && actions.reload_U;
+    const len = act.reloadLen || 3.2;
+    fadeUpper(model, rel ? 'reload_U' : 'pistol_idle_U', rel ? actions.reload_U.getClip().duration / len : 1, !!rel);
+  } else fadeUpper(model, '', 1, false);
   model.group.userData.clip = holdCrouch ? 'crouch_idle' : name;
   mixer.update(step);
   // Agachado parado: segura o crouch_walk sempre no mesmo quadro (inclinado, firme).
   // Antes somava spine.rotation.x += sin(...) aqui; como o quadro fica parado, a soma
   // acumulava e o tronco balançava/ia até o chão (boneco de posto). Não somar nada.
-  if (holdCrouch && actions.crouch_walk) actions.crouch_walk.time = CROUCH_FRAME;
+  if (holdCrouch && actions[name]) actions[name].time = CROUCH_FRAME;
   const fit = model.group.children[0];
   if (fit && fit.userData.groundY != null) {
     // Sem levantar fixo no agachado: o CROUCH_LIFT deixava o agachado parado ~4 cm no ar.
@@ -265,11 +302,40 @@ function tick(model, dt, speed, crouch) {
     fit.position.y = fit.userData.groundY;
     if (name !== 'dance') keepFeetOnGround(model.group, fit, act, step);
   }
+  const kick = act.kick || 0;
   if (act.kick > 0) {
     act.kick = Math.max(0, act.kick - step * 7);
-    model.group.rotation.x -= act.kick * 0.22;
-    model.group.translateZ(-act.kick * 0.05);
+    if (!gunUp) { // sem arma: o corpo todo dá o tranco (como antes)
+      model.group.rotation.x -= act.kick * 0.22;
+      model.group.translateZ(-act.kick * 0.05);
+    }
   }
+  // Mira: gira o peito (Spine2) até o cano apontar pro olhar (pitch). Vale parado, andando e agachado.
+  const aimWant = gunUp && !act.reload && aim ? 1 : 0;
+  act.aimW = (act.aimW || 0) + (aimWant - (act.aimW || 0)) * (1 - Math.exp(-12 * step));
+  if (gunUp && act.aimW > 0.01) aimArms(model, held, (aim && aim.pitch) || 0, act.aimW, kick);
+  if (held && held.kind === 'knife' && act.slashT > 0) slashArm(model, act, step);
+  else act.slashT = 0;
+}
+
+function fadeUpper(model, name, timeScale, once) {
+  const act = model._act;
+  const acts = model._actions;
+  const next = name ? acts[name] : null;
+  if (next) next.setEffectiveTimeScale(timeScale || 1);
+  if ((act.upName || '') === (next ? name : '')) return;
+  const prev = act.upName ? acts[act.upName] : null;
+  act.upName = next ? name : '';
+  if (next) {
+    next.enabled = true;
+    next.reset();
+    next.setEffectiveWeight(1);
+    next.setLoop(once ? THREE.LoopOnce : THREE.LoopRepeat, once ? 1 : Infinity);
+    next.clampWhenFinished = !!once;
+    next.play();
+    if (prev && prev !== next) prev.crossFadeTo(next, FADE, false);
+    else next.fadeIn(FADE);
+  } else if (prev) prev.fadeOut(FADE);
 }
 
 function fadeTo(model, name, opts) {
@@ -603,4 +669,165 @@ function putOnBone(obj, bone, spot, scalar, worldQuat) {
   const parentQ = new THREE.Quaternion();
   bone.getWorldQuaternion(parentQ);
   obj.quaternion.copy(parentQ.invert()).multiply(worldQuat);
+}
+
+// ---------------- Arma na mão em 3ª pessoa (?boneco=vinil) ----------------
+function addSplit(mixer, actions, clip, upper) {
+  const tracks = clip.tracks.filter((t) => ARM_TRACK.test(t.name) === upper);
+  if (!tracks.length) return;
+  const part = new THREE.AnimationClip(clip.name + (upper ? '_U' : '_L'), clip.duration, tracks);
+  const action = mixer.clipAction(part);
+  action.enabled = true;
+  actions[part.name] = action;
+}
+
+// Mede a mão direita numa pose de referência (no espaço do boneco). A arma é presa ao osso
+// de modo que, nessa pose, o cano aponta pra frente do boneco com o cabo na palma.
+function calibrateHands(model) {
+  const hand = model._bones && model._bones.mixamorigRightHand;
+  if (!hand) return;
+  const mixer = model._mixer;
+  const g = model.group;
+  const saved = { x: g.position.x, y: g.position.y, z: g.position.z, rx: g.rotation.x, ry: g.rotation.y, rz: g.rotation.z };
+  g.position.set(0, 0, 0);
+  g.rotation.set(0, 0, 0);
+  const sample = (name, t) => {
+    const a = model._actions[name];
+    if (!a) return null;
+    mixer.stopAllAction();
+    a.reset();
+    a.setEffectiveWeight(1);
+    a.play();
+    mixer.setTime(t);
+    g.updateMatrixWorld(true);
+    return new THREE.Matrix4().copy(g.matrixWorld).invert().multiply(hand.matrixWorld);
+  };
+  model._handRef = { gun: sample('pistol_idle', 0.5) };
+  mixer.stopAllAction();
+  if (model._actions.idle) model._actions.idle.reset().play();
+  mixer.setTime(0);
+  if (model._act) model._act.name = '';
+  g.position.set(saved.x, saved.y, saved.z);
+  g.rotation.set(saved.rx, saved.ry, saved.rz);
+  g.updateMatrixWorld(true);
+}
+
+function holdWeapon(model, gun, kind) {
+  const prev = model._held;
+  if (prev && prev.gun === gun) return;
+  if (prev && prev.gun.parent) prev.gun.parent.remove(prev.gun);
+  model._held = null;
+  model._wantHold = null;
+  if (!gun) return;
+  const hand = model._bones && model._bones.mixamorigRightHand;
+  const ref = model._handRef && model._handRef.gun;
+  if (!hand || !ref) { model._wantHold = { gun, kind }; return; }
+  if (gun.parent) gun.parent.remove(gun);
+  gun.position.set(0, 0, 0);
+  gun.quaternion.identity();
+  gun.scale.set(1, 1, 1);
+  gun.updateMatrixWorld(true);
+  const box = new THREE.Box3().setFromObject(gun);
+  const muzzle = new THREE.Vector3(0, kind === 'pistol' ? 0 : 0.01, isFinite(box.max.z) ? box.max.z : 0.3);
+  const hp = new THREE.Vector3(), hq = new THREE.Quaternion(), hs = new THREE.Vector3();
+  ref.decompose(hp, hq, hs);
+  const palm = hp.clone().addScaledVector(new THREE.Vector3(0, 1, 0).applyQuaternion(hq), PALM);
+  const want = new THREE.Matrix4();
+  if (kind === 'knife') {
+    want.makeRotationY(Math.PI); // a lâmina da faca do jogo fica no −Z: vira pra frente, cabo na palma
+    want.setPosition(palm.x, palm.y, palm.z + 0.05);
+  } else {
+    const gp = GRIP[kind] || GRIP.pistol;
+    want.makeTranslation(palm.x - gp[0], palm.y - gp[1], palm.z - gp[2]);
+  }
+  const local = new THREE.Matrix4().copy(ref).invert().multiply(want);
+  local.decompose(gun.position, gun.quaternion, gun.scale);
+  gun.visible = true;
+  hand.add(gun);
+  model._held = { gun, kind, muzzle };
+}
+
+function heldMuzzle(model, out) {
+  const held = model._held;
+  if (!held || held.kind === 'knife' || !held.gun.parent) return null;
+  held.gun.updateWorldMatrix(true, false);
+  return held.gun.localToWorld((out || new THREE.Vector3()).copy(held.muzzle));
+}
+
+const _bq = new THREE.Quaternion(), _pq = new THREE.Quaternion(), _gq = new THREE.Quaternion();
+const _mq = new THREE.Quaternion(), _rq = new THREE.Quaternion(), _rq2 = new THREE.Quaternion();
+const _fwd = new THREE.Vector3(), _aim = new THREE.Vector3(), _ax = new THREE.Vector3();
+const _ID = new THREE.Quaternion();
+
+function remember(model, bone) {
+  const fix = model._fix || (model._fix = new Map());
+  if (!fix.has(bone)) fix.set(bone, bone.quaternion.clone());
+}
+function restoreFix(model) { // desfaz os giros do quadro anterior antes do mixer (nada acumula)
+  const fix = model._fix;
+  if (!fix || !fix.size) return;
+  for (const [bone, q] of fix) bone.quaternion.copy(q);
+  fix.clear();
+}
+// Gira o osso no espaço do mundo: novo = rot * atual.
+function turnBoneWorld(model, bone, rot) {
+  if (!bone || !bone.parent) return;
+  bone.updateWorldMatrix(true, false);
+  bone.getWorldQuaternion(_bq);
+  bone.parent.getWorldQuaternion(_pq);
+  remember(model, bone);
+  bone.quaternion.copy(_pq.invert()).multiply(rot).multiply(_bq);
+}
+
+// Quanto os braços abrem pra direita do boneco (rad), pra arma aparecer ao lado da cabeça na câmera de ombro
+const SWING = { pistol: 0.32, rifle: 0.42, sniper: 0.42, knife: 0.3 };
+function gunForward(held, out) {
+  held.gun.updateWorldMatrix(true, false);
+  held.gun.getWorldQuaternion(_gq);
+  return (held.kind === 'knife' ? out.set(0, 0, -1) : out.set(0, 0, 1)).applyQuaternion(_gq); // faca: lâmina no −Z
+}
+function aimArms(model, held, pitch, w, kick) {
+  const bones = model._bones;
+  const chest = bones.mixamorigSpine2 || bones.mixamorigSpine1 || bones.mixamorigSpine;
+  const knife = held.kind === 'knife';
+  model.group.getWorldQuaternion(_mq);
+  const up = knife ? Math.max(-0.5, Math.min(0.5, pitch * 0.5)) - 0.12 : Math.max(-1.2, Math.min(1.2, pitch + kick * 0.16));
+  _aim.set(0, Math.sin(up), Math.cos(up)).applyQuaternion(_mq);
+  // 1) peito inclina até o cano seguir o olhar (sobe/desce com o mouse, compensa a inclinada do agachado)
+  if (chest) {
+    _rq.setFromUnitVectors(gunForward(held, _fwd), _aim);
+    _rq2.copy(_ID).slerp(_rq, Math.min(1, w));
+    turnBoneWorld(model, chest, _rq2);
+  }
+  // 2) os dois braços abrem pra direita (a arma sai de trás da cabeça na câmera)
+  const sw = (SWING[held.kind] || 0.3) * Math.min(1, w);
+  _ax.set(0, 1, 0).applyQuaternion(_mq);
+  _rq.setFromAxisAngle(_ax, -sw);
+  turnBoneWorld(model, bones.mixamorigRightArm, _rq);
+  turnBoneWorld(model, bones.mixamorigLeftArm, _rq);
+  // 3) o punho direito corrige o resto: cano de volta pra frente da mira
+  if (!knife && bones.mixamorigRightHand) {
+    _rq.setFromUnitVectors(gunForward(held, _fwd), _aim);
+    _rq2.copy(_ID).slerp(_rq, Math.min(1, w));
+    turnBoneWorld(model, bones.mixamorigRightHand, _rq2);
+  }
+}
+
+const SLASH = 0.32;
+function slashArm(model, act, step) {
+  act.slashT += step;
+  const k = act.slashT / SLASH;
+  if (k >= 1) { act.slashT = 0; return; }
+  const arm = model._bones.mixamorigRightArm;
+  if (!arm) return;
+  model.group.getWorldQuaternion(_mq);
+  // levanta o braço pra frente e varre da direita pra esquerda (corte)
+  const raise = Math.sin(Math.PI * k) * 1.15;
+  const sweep = -(k < 0.3 ? (k / 0.3) * 0.7 : k < 0.75 ? 0.7 - ((k - 0.3) / 0.45) * 1.6 : -0.9 * (1 - (k - 0.75) / 0.25)); // +Y gira pra esquerda do boneco
+  _ax.set(1, 0, 0).applyQuaternion(_mq);
+  _rq.setFromAxisAngle(_ax, -raise);
+  _ax.set(0, 1, 0).applyQuaternion(_mq);
+  _rq2.setFromAxisAngle(_ax, sweep);
+  _rq2.multiply(_rq);
+  turnBoneWorld(model, arm, _rq2);
 }

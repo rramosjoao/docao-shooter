@@ -86,3 +86,8 @@ body.quartel-on #socialHud { top: auto; bottom: 24px; left: 24px; right: auto; w
 body.quartel-modal #quartelHud, body.quartel-modal #socialHud { visibility: hidden; }
 /* pausa no Quartel: só continuar, opções e sair (reiniciar/classe/salvar não fazem sentido na vila) */
 body.quartel-on #pauseRestartBtn, body.quartel-on #pauseClassBtn, body.quartel-on #saveAdvBtn { display: none !important; }
+
+/* ?boneco=vinil em 3ª pessoa com arma na mão: mira no centro e munição */
+body.quartel-on.vinil-tp-arma #crosshair:not(.hidden) { display: block !important; }
+#vinilTpAmmo { position: fixed; right: 22px; bottom: 22px; z-index: 31; pointer-events: none; padding: 6px 12px; border-radius: 10px;
+  background: rgba(20, 12, 8, 0.55); color: #fff3dc; font: 700 15px/1.2 system-ui, sans-serif; letter-spacing: 0.02em; }
