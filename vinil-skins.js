@@ -267,6 +267,17 @@ function attachToBone(bones, boneName, rawGroup) {
   return baked;
 }
 
+// Orienta um acessório preso na mão para uma direção do mundo (ex.: varinha pra cima,
+// peixe pendurado pra baixo), seja qual for a pose da mão (idle, andando, agachado).
+const _pq = new THREE.Quaternion(), _pd = new THREE.Vector3(), _pu = new THREE.Vector3(0, 1, 0);
+function aimInBone(group, bone, worldDir) {
+  if (!bone) return;
+  bone.updateWorldMatrix(true, false);
+  bone.getWorldQuaternion(_pq).invert();
+  _pd.copy(worldDir).normalize().applyQuaternion(_pq).normalize();
+  group.quaternion.setFromUnitVectors(_pu, _pd);
+}
+
 // =====================================================================
 // Skin 1: REI DO POP (Fedora preto + faixa branca, dragonas douradas,
 //         detalhes militares dourados no peito, luva branca brilhante)
@@ -350,7 +361,7 @@ function buildReiDoPop(bones) {
 
 // =====================================================================
 // Skin 2: BRUXINHO (Óculos redondos nos olhos, cachecol grená e dourado,
-//         capa escura com forro grená, varinha mágica na cintura)
+//         capa escura com forro grená, varinha mágica na mão direita)
 // =====================================================================
 function buildBruxinho(bones) {
   const parts = [];
@@ -415,36 +426,45 @@ function buildBruxinho(bones) {
   parts.push(attachToBone(bones, 'mixamorigNeck', scarf));
 
   // 3. Capa escura de bruxo com forro grená nas costas (mixamorigSpine2)
+  //    Recuada pra trás (-Z) o bastante pra ficar ATRÁS do rabo enrolado (que chega a z≈-49
+  //    no boneco do jogador) e inclinada pra fora conforme desce, sem encostar nas costas.
   const cape = new THREE.Group();
   cape.name = 'skin-bruxinho-cape';
-  const outerCape = new THREE.Mesh(new THREE.CylinderGeometry(39, 49, 58, 10, 1, true, Math.PI * 0.62, Math.PI * 0.76), robeDark);
-  outerCape.position.set(0, -9, -4.5);
+  const capeTilt = 0.14; // base abre pra trás
+  const outerCape = new THREE.Mesh(new THREE.CylinderGeometry(42, 52, 60, 10, 1, true, Math.PI * 0.60, Math.PI * 0.80), robeDark);
+  outerCape.position.set(0, -10, -17);
+  outerCape.rotation.x = capeTilt;
   cape.add(outerCape);
 
-  const innerCape = new THREE.Mesh(new THREE.CylinderGeometry(37.6, 47.6, 56, 10, 1, true, Math.PI * 0.64, Math.PI * 0.72), burgundy);
-  innerCape.position.set(0, -9, -4.0);
+  const innerCape = new THREE.Mesh(new THREE.CylinderGeometry(40.6, 50.6, 58, 10, 1, true, Math.PI * 0.62, Math.PI * 0.76), burgundy);
+  innerCape.position.set(0, -10, -16.5);
+  innerCape.rotation.x = capeTilt;
   cape.add(innerCape);
 
   parts.push(attachToBone(bones, 'mixamorigSpine2', cape));
 
-  // 4. Varinha mágica presa na cintura (mixamorigHips)
+  // 4. Varinha mágica na mão direita (mixamorigRightHand), em pé pra cima em qualquer pose
   const wand = new THREE.Group();
   wand.name = 'skin-bruxinho-wand';
-  wand.position.set(-38, 8, 6);
-  wand.rotation.set(0.35, 0, -0.25);
-  const shaft = new THREE.Mesh(new THREE.CylinderGeometry(1.1, 2.2, 34, 7), wandMat);
+  wand.position.set(0, 8, 0);
+  const shaft = new THREE.Mesh(new THREE.CylinderGeometry(1.7, 2.8, 44, 7), wandMat);
+  shaft.position.y = 14;
   wand.add(shaft);
-  const handle = new THREE.Mesh(new THREE.CylinderGeometry(2.6, 2.8, 8, 7), frameMat);
-  handle.position.y = -13;
+  const tip = new THREE.Mesh(new THREE.SphereGeometry(3.0, 7, 5), gold);
+  tip.position.y = 36;
+  wand.add(tip);
+  const handle = new THREE.Mesh(new THREE.CylinderGeometry(3.2, 3.4, 10, 7), frameMat);
+  handle.position.y = -6;
   wand.add(handle);
-  parts.push(attachToBone(bones, 'mixamorigHips', wand));
+  aimInBone(wand, bones.mixamorigRightHand, new THREE.Vector3(0.12, 1, 0.18));
+  parts.push(attachToBone(bones, 'mixamorigRightHand', wand));
 
   return parts.filter(Boolean);
 }
 
 // =====================================================================
 // Skin 3: PESCADOR (Chapéu bucket oliva acima das orelhas, colete cáqui
-//         com bolsos, peixe estilizado pendurado na cintura)
+//         com bolsos, peixe estilizado na mão esquerda)
 // =====================================================================
 function buildPescador(bones) {
   const parts = [];
@@ -500,32 +520,37 @@ function buildPescador(bones) {
   }
   parts.push(attachToBone(bones, 'mixamorigSpine2', vest));
 
-  // 3. Peixe pendurado no quadril esquerdo (mixamorigHips)
+  // 3. Peixe na mão esquerda (mixamorigLeftHand), pendurado pra baixo em qualquer pose
   const fish = new THREE.Group();
   fish.name = 'skin-pescador-fish';
-  fish.position.set(40, 3, 5);
-  fish.rotation.set(0.12, 0.25, -0.18);
+  fish.position.set(0, 8, 0);
+
+  const grip = new THREE.Mesh(new THREE.SphereGeometry(3.2, 7, 5), hatBand);
+  grip.position.y = 0;
+  fish.add(grip);
 
   const cord = new THREE.Mesh(new THREE.CylinderGeometry(0.9, 0.9, 10, 6), hatBand);
-  cord.position.y = 13;
+  cord.position.y = -5;
   fish.add(cord);
 
-  const body = new THREE.Mesh(new THREE.SphereGeometry(9.8, 10, 7), fishBlue);
+  const body = new THREE.Mesh(new THREE.SphereGeometry(11.5, 10, 7), fishBlue);
   body.scale.set(0.62, 1.35, 0.85);
+  body.position.y = -24;
   fish.add(body);
 
-  const tail = new THREE.Mesh(new THREE.ConeGeometry(7.5, 11.5, 6), fishFin);
-  tail.position.y = -14;
+  const tail = new THREE.Mesh(new THREE.ConeGeometry(8, 12, 6), fishFin);
+  tail.position.y = -40;
   tail.scale.set(0.45, 1, 1);
   fish.add(tail);
 
   for (const sx of [-1, 1]) {
-    const eye = new THREE.Mesh(new THREE.SphereGeometry(1.6, 6, 5), dark);
-    eye.position.set(sx * 4.5, 5.5, 4.5);
+    const eye = new THREE.Mesh(new THREE.SphereGeometry(1.8, 6, 5), dark);
+    eye.position.set(sx * 5, -18, 5);
     fish.add(eye);
   }
 
-  parts.push(attachToBone(bones, 'mixamorigHips', fish));
+  aimInBone(fish, bones.mixamorigLeftHand, new THREE.Vector3(0.25, 1, 0.1));
+  parts.push(attachToBone(bones, 'mixamorigLeftHand', fish));
 
   return parts.filter(Boolean);
 }
