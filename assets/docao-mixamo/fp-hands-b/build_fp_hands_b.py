@@ -251,7 +251,7 @@ def skin(ob, arm_ob, side, elbow, wrist, palm, thumb_base, thumb_tip, is_sleeve=
     s_mid = seglen[0] / total
     s_wrist = (seglen[0] + seglen[1]) / total
     for vtx in ob.data.vertices:
-        p = Vector(vtx.co)
+        p = Vector((vtx.co[0], vtx.co[2], -vtx.co[1]))  # Blender -> espaço da pistola (three)
         best = None
         acc = 0.0
         for i in range(3):
@@ -334,8 +334,8 @@ def main():
     remesh(L, target_tris=1150)
     R.data.materials.append(skin_mat); L.data.materials.append(skin_mat)
 
-    SR = sleeve("mangaR", R_ELBOW, R_WRIST, 0.0, 0.60, 0.074, 0.066, 0.080)
-    SL = sleeve("mangaL", L_ELBOW, L_WRIST, 0.0, 0.60, 0.072, 0.064, 0.078)
+    SR = sleeve("mangaR", R_ELBOW, R_WRIST, 0.0, 0.60, 0.110, 0.101, 0.119)
+    SL = sleeve("mangaL", L_ELBOW, L_WRIST, 0.0, 0.60, 0.108, 0.099, 0.117)
     SR.data.materials.append(sleeve_mat); SL.data.materials.append(sleeve_mat)
 
     parts = {

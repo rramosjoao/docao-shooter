@@ -104,17 +104,17 @@ def right():
     f = Field()
     K = 0.026
     wrist = grip(-0.075, 0.10, 0.07)
-    f.taper(R_ELBOW, wrist, 0.056, 0.040, k=0.018)
-    f.capsule(wrist, grip(-0.03, 0.065, 0.056), 0.044, k=K)
-    f.ellipsoid(grip(-0.01, 0.05, 0.05), (0.034, 0.080, 0.048), k=K)     # palma direita/atrás
-    f.ellipsoid(grip(-0.01, 0.072, 0.0), (0.048, 0.074, 0.034), k=K)     # atrás do cabo
-    f.ellipsoid(grip(-0.012, -0.058, 0.0), (0.060, 0.072, 0.034), k=K)   # bloco na frente
-    f.ellipsoid(grip(-0.01, -0.005, 0.054), (0.030, 0.076, 0.062), k=K)  # lateral direita
-    f.ellipsoid(grip(-0.03, -0.035, 0.045), (0.036, 0.070, 0.045), k=K)  # fecha frente-direita
-    f.ellipsoid(grip(-0.085, 0.0, 0.0), (0.048, 0.028, 0.062), k=K)      # base
+    f.taper(R_ELBOW, wrist, 0.090, 0.073, k=0.018)
+    f.capsule(wrist, grip(-0.03, 0.065, 0.056), 0.070, k=K)
+    f.ellipsoid(grip(-0.01, 0.05, 0.05), (0.0381, 0.0896, 0.0538), k=K)     # palma direita/atrás
+    f.ellipsoid(grip(-0.01, 0.072, 0.0), (0.0538, 0.0829, 0.0381), k=K)     # atrás do cabo
+    f.ellipsoid(grip(-0.012, -0.058, 0.0), (0.0672, 0.0806, 0.0381), k=K)   # bloco na frente
+    f.ellipsoid(grip(-0.01, -0.005, 0.054), (0.0336, 0.0851, 0.0694), k=K)  # lateral direita
+    f.ellipsoid(grip(-0.03, -0.035, 0.045), (0.0403, 0.0784, 0.0504), k=K)  # fecha frente-direita
+    f.ellipsoid(grip(-0.085, 0.0, 0.0), (0.0538, 0.0314, 0.0694), k=K)      # base
     # polegar direito: gorducho e curto, sobe pela esquerda/trás, abaixo do ferrolho
-    f.capsule(grip(0.04, 0.04, -0.038), grip(0.068, 0.018, -0.046), 0.024, k=0.02)
-    f.sphere(grip(0.068, 0.018, -0.046), 0.025, k=0.018)
+    f.capsule(grip(0.04, 0.04, -0.038), grip(0.068, 0.018, -0.046), 0.028, k=0.02)
+    f.sphere(grip(0.068, 0.018, -0.046), 0.029, k=0.018)
     cut_pistol(f)
     return f
 
@@ -122,16 +122,16 @@ def left():
     f = Field()
     K = 0.026
     wrist = grip(-0.10, -0.05, -0.10)
-    f.taper(L_ELBOW, wrist, 0.054, 0.039, k=0.018)
-    f.capsule(wrist, grip(-0.04, -0.05, -0.062), 0.043, k=K)
-    f.ellipsoid(grip(-0.025, -0.03, -0.058), (0.032, 0.076, 0.046), k=K)  # palma esquerda encostada
-    f.ellipsoid(grip(-0.03, -0.072, -0.02), (0.064, 0.070, 0.032), k=K)   # bloco na frente
-    f.ellipsoid(grip(-0.02, -0.045, -0.05), (0.040, 0.070, 0.045), k=K)   # liga palma e bloco
-    f.ellipsoid(grip(-0.098, -0.045, -0.035), (0.054, 0.028, 0.048), k=K) # base
-    f.ellipsoid(grip(-0.005, 0.0, -0.058), (0.030, 0.072, 0.040), k=K)    # cobre a lateral esquerda do cabo
+    f.taper(L_ELBOW, wrist, 0.088, 0.071, k=0.018)
+    f.capsule(wrist, grip(-0.04, -0.05, -0.062), 0.068, k=K)
+    f.ellipsoid(grip(-0.025, -0.03, -0.058), (0.0358, 0.0851, 0.0515), k=K)  # palma esquerda encostada
+    f.ellipsoid(grip(-0.03, -0.072, -0.02), (0.0717, 0.0784, 0.0358), k=K)   # bloco na frente
+    f.ellipsoid(grip(-0.02, -0.045, -0.05), (0.0448, 0.0784, 0.0504), k=K)   # liga palma e bloco
+    f.ellipsoid(grip(-0.098, -0.045, -0.035), (0.0605, 0.0314, 0.0538), k=K) # base
+    f.ellipsoid(grip(-0.005, 0.0, -0.058), (0.0336, 0.0806, 0.0448), k=K)    # cobre a lateral esquerda do cabo
     # polegar esquerdo gorducho deitado no lado esquerdo da armação
-    f.capsule(grip(0.048, -0.028, -0.054), grip(0.064, -0.06, -0.052), 0.022, k=0.018)
-    f.sphere(grip(0.064, -0.06, -0.052), 0.023, k=0.016)
+    f.capsule(grip(0.048, -0.028, -0.054), grip(0.064, -0.06, -0.052), 0.026, k=0.018)
+    f.sphere(grip(0.064, -0.06, -0.052), 0.027, k=0.016)
     cut_pistol(f)
     return f
 
