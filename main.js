@@ -5365,7 +5365,7 @@ function finishVinilPistolView(dt) {
       weapon: vinilFpKey(wi), reload: fp.vinilRel && !w.melee ? fp.vinilRel.k : -1,
       mag: wi === PISTOL ? fp.pMag : wi === 0 ? fp.rMag : null, slide: fp.slide, kick: fp.kick,
       boltHand: gun.userData.boltHand, boltW: wi === SNIPER_W ? vinilBoltWeight(gun) : 0,
-      knifePiv: fp.kpiv, knife: fp.kpiv && fp.kpiv.children.find((c) => c.userData.knifeSkin),
+      knifePiv: fp.kpiv, knife: fp.kpiv && fp.kpiv.children.find((c) => c.userData.knifeSkin), cam: fpCam, ch: wi === 0 ? fp.rCh : null,
     });
     if (frame) {
       fp.root.position.x += frame.x || 0;
