@@ -836,6 +836,8 @@ function applyDirectionalPosture(model, hipYaw, backLean, strafeTilt) {
 
 // Quanto os braços abrem pra direita do boneco (rad), pra arma aparecer limpa e legível na câmera de ombro
 const SWING = { pistol: 0.36, rifle: 0.44, sniper: 0.46, knife: 0.42 };
+// Quanto os braços abaixam (rad) pra arma ficar abaixo do focinho do porco, sem encostar
+const ARM_DROP = { pistol: 0.85, rifle: 0.85, sniper: 0.85, knife: 0.85 };
 function gunForward(held, out) {
   held.gun.updateWorldMatrix(true, false);
   held.gun.getWorldQuaternion(_gq);
@@ -872,6 +874,12 @@ function aimArms(model, held, pitch, w, kick) {
   const sw = (SWING[held.kind] || 0.36) * blend;
   _ax.set(0, 1, 0).applyQuaternion(_mq);
   _rq.setFromAxisAngle(_ax, -sw);
+  turnBoneWorld(model, bones.mixamorigRightArm, _rq);
+  turnBoneWorld(model, bones.mixamorigLeftArm, _rq);
+  // 2b) abaixa os dois braços: a arma desce do focinho/bochecha pro peito, com folga em pé e agachado
+  const dn = (ARM_DROP[held.kind] || 0.85) * blend;
+  _ax.set(0, 0, 1).applyQuaternion(_mq);
+  _rq.setFromAxisAngle(_ax, dn);
   turnBoneWorld(model, bones.mixamorigRightArm, _rq);
   turnBoneWorld(model, bones.mixamorigLeftArm, _rq);
   // 3) o punho direito alinha os 3 eixos da arma (cano reto + roll = 0, sempre nivelada em pé e agachado)
