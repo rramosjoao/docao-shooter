@@ -132,7 +132,7 @@ import { fillBench, fillChips, fillSheet } from './classes-ui.js';
 import { createArsenal } from './arsenal-ui.js?v=knife-models';
 import { initQuartel, quartelOn, quartelPanelOpen, quartelStart, quartelStop, quartelTick, quartelKey, quartelNet, quartelRetry } from './quartel.js';
 import { vinilDollOn, makeVinilDoll, vinilEyeY, vinilFitK, tickVinilShowcase, hideVinilShowcase } from './vinil-doll.js';
-import { createVinilFp, paintFromImage } from './vinil-fp.js';
+import { createVinilFp, preloadVinilFp } from './vinil-fp.js';
 import { QUARTEL, isQuartel } from './shared/quartel.js';
 import { skinChannel, ownedWeaponSkins, equippedWeaponSkin, unlockedKnifeModels } from './shared/arsenal-skins.js?v=knife-models';
 
@@ -5316,14 +5316,6 @@ function stowVinilHands() {
   if (!hands || !hands.group.parent) return;
   hands.group.parent.remove(hands.group);
 }
-function vinilDollTex() {
-  const model = ghost && ghost.model;
-  let map = null;
-  if (model && model.group) model.group.traverse((o) => {
-    if (!map && o.isSkinnedMesh && o.material && o.material.map && o.material.map.image) map = o.material.map.image;
-  });
-  return map;
-}
 function finishVinilPistolView(dt) {
   if (!player || !player.alive) { fp.root.visible = false; stowVinilHands(); return; }
   fp.root.visible = true;
@@ -5349,8 +5341,13 @@ function finishVinilPistolView(dt) {
     hands.group.position.set(0, 0, 0);
     hands.group.rotation.set(0, 0, 0);
     hands.group.scale.set(1, 1, 1);
-    paintFromImage(hands, vinilDollTex());
-    hands.pose(fp.vinilRel ? fp.vinilRel.k : -1, fp.pMag, fp.slide, dt);
+    const frame = hands.pose(fp.vinilRel ? fp.vinilRel.k : -1, fp.pMag, fp.slide, dt, fp.kick);
+    if (frame) {
+      fp.root.position.x += frame.x || 0;
+      fp.root.position.y += frame.y || 0;
+      fp.root.rotation.x += frame.rx || 0;
+      fp.root.rotation.z += frame.rz || 0;
+    }
   }
 }
 function updateFP(dt) {
@@ -12847,6 +12844,7 @@ const qPivot = new V3(), qWant = new V3(), qDir = new V3();
 function quartelThirdPerson(p, dt) {
   const g = ensureGhost(p.skinId), m = g.model;
   qCam.on = true;
+  if (vinilDollOn()) preloadVinilFp();
   if (vinilDollOn() && qCam.fp) { // primeira pessoa só do vinil: olho do boneco, corpo escondido, pistola na mão
     m.group.visible = false;
     const speed = Math.hypot(p.vel.x, p.vel.z);
