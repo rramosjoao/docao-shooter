@@ -116,6 +116,7 @@ function load(model, fit) {
       model._fitPose = { x: fit.position.x, y: fit.position.y, z: fit.position.z, s: fit.scale.x };
       fit.userData.groundY = fit.position.y;
       rememberSource(model);
+      rememberIdlePose(model);
       const head = bones.mixamorigHead;
       const spots = attachmentSpots(mesh);
       if (head) {
@@ -239,9 +240,11 @@ function tick(model, dt, speed, crouch) {
   } else if (act.dance) {
     name = 'dance';
   } else if (low) {
-    name = 'crouch_walk';
-    if (speed > 0.28) timeScale = Math.min(1.35, Math.max(0.75, speed / 1.7));
-    else { timeScale = 0; holdCrouch = true; }
+    // Agachado parado: pernas do idle, dobradas por código (poseCrouchLegs). Andando agachado: crouch_walk.
+    if (speed > 0.28) {
+      name = 'crouch_walk';
+      timeScale = Math.min(1.35, Math.max(0.75, speed / 1.7));
+    } else { name = 'idle'; holdCrouch = true; }
   } else if (speed > 5.4) {
     name = 'run';
     timeScale = Math.min(1.45, Math.max(0.85, speed / 5.6));
@@ -252,14 +255,17 @@ function tick(model, dt, speed, crouch) {
   fadeTo(model, name, { once, timeScale });
   model.group.userData.clip = holdCrouch ? 'crouch_idle' : name;
   mixer.update(step);
-  if (holdCrouch && actions.crouch_walk) {
-    actions.crouch_walk.time = CROUCH_FRAME;
-    const spine = model._bones && (model._bones.mixamorigSpine1 || model._bones.mixamorigSpine);
-    if (spine) spine.rotation.x += Math.sin(act.clock * 1.8) * 0.035;
+  // O tronco do crouch_walk do Mixamo vem dobrado (~45° pra frente e ~35° de lado) no Docão gordinho.
+  // Antes, parado, ainda somava spine.rotation.x += sin(...) DEPOIS do mixer: com o clipe parado o
+  // mixer não reescrevia o osso e a soma acumulava (o tronco ia até o chão e voltava: "boneco de posto").
+  // Agora o tronco é reescrito a partir da pose salva do idle todo quadro, sem acumular nada.
+  if (low) {
+    uprightCrouchTorso(model._bones, model.group, holdCrouch ? 0.2 : CROUCH_WALK_LEAN);
+    if (holdCrouch) poseCrouchLegs(model._bones, model.group);
   }
   const fit = model.group.children[0];
   if (fit && fit.userData.groundY != null) {
-    const lift = name === 'crouch_walk' ? CROUCH_LIFT : 0;
+    const lift = low ? CROUCH_LIFT : 0;
     act.lift = (act.lift || 0) + (lift - (act.lift || 0)) * (1 - Math.exp(-10 * step));
     fit.position.y = fit.userData.groundY + act.lift;
   }
@@ -362,7 +368,7 @@ function cloneSkinned(source) {
 const SHOWCASE = [
   { id: 'parado', clip: 'idle', x: -6, z: 4.6 },
   { id: 'andando', clip: 'walk', x: -2.8, z: 4.6, patrol: true },
-  { id: 'agachado', clip: 'crouch_walk', x: 0.2, z: 4.6 },
+  { id: 'agachado', clip: 'crouch_walk', crouchIdle: true, x: 0.2, z: 4.6 },
   { id: 'dancando', clip: 'dance', x: 3.2, z: 4.6 },
   { id: 'recarregando', clip: 'reload', x: 6.2, z: 4.6 },
 ];
@@ -416,19 +422,114 @@ function buildShowcase() {
         face.mesh.scale.set(168, 168, 52);
       } catch (e) { face = null; }
     }
-    const action = actions[spec.clip] || actions.idle;
+    // O agachado da praça fica parado na mesma pose do jogador agachado parado (idle + pernas dobradas).
+    const action = (spec.crouchIdle ? actions.idle : actions[spec.clip]) || actions.idle;
     if (action) {
       action.enabled = true;
       action.setLoop(spec.clip === 'reload' ? THREE.LoopOnce : THREE.LoopRepeat, spec.clip === 'reload' ? 1 : Infinity);
       action.clampWhenFinished = spec.clip === 'reload';
       action.play();
     }
-    if (spec.clip === 'crouch_walk' && action) action.timeScale = 0.9;
     root.add(group);
     npcs.push({ spec, group, fit, body, mesh, mixer, actions, action, face, mode: 'play', pause: 0, clock: Math.random() * 4 });
   }
   root.userData.npcs = npcs;
   return root;
+}
+
+// Pose do idle guardada uma vez, para reescrever o tronco do agachado sem depender do quadro anterior.
+function rememberIdlePose(model) {
+  const bones = model._bones;
+  const actions = model._actions;
+  if (!bones || !actions || !actions.idle) return;
+  const saved = {};
+  for (const [name, action] of Object.entries(actions)) saved[name] = { w: action.getEffectiveWeight(), t: action.time, on: action.enabled };
+  for (const action of Object.values(actions)) action.setEffectiveWeight(0);
+  actions.idle.enabled = true;
+  actions.idle.setEffectiveWeight(1);
+  actions.idle.time = 0;
+  model._mixer.update(0);
+  const pose = {};
+  for (const n of TORSO) if (bones[n]) pose[n] = bones[n].quaternion.clone();
+  model._idleTorso = pose;
+  // Orientação do Spine no espaço do boneco, para endireitar o tronco mesmo com o quadril inclinado.
+  model._source.updateWorldMatrix(true, true);
+  const gq = model.group.getWorldQuaternion(new THREE.Quaternion()).invert();
+  model._idleSpineRel = gq.multiply(bones.mixamorigSpine.getWorldQuaternion(new THREE.Quaternion()));
+  for (const [name, action] of Object.entries(actions)) {
+    action.setEffectiveWeight(saved[name].w);
+    action.time = saved[name].t;
+    action.enabled = saved[name].on;
+  }
+  model._mixer.update(0);
+}
+
+const TORSO = ['mixamorigSpine', 'mixamorigSpine1', 'mixamorigSpine2', 'mixamorigNeck', 'mixamorigHead'];
+const CROUCH_WALK_LEAN = 0.2;
+// Agachado parado: coxa pra frente, joelho dobrado, pé compensando, quadril descendo até o pé voltar ao chão.
+const CROUCH_THIGH = -1.7;
+const CROUCH_SHIN = 3.1;
+const CROUCH_FOOT = -1.4;
+const _q = new THREE.Quaternion();
+const _pq = new THREE.Quaternion();
+const _axis = new THREE.Vector3();
+const _v = new THREE.Vector3();
+const _s = new THREE.Vector3();
+
+// Eixo X do boneco no mundo (a direita dele), para girar sempre para frente mesmo com o boneco virado.
+function dollAxisX(group, out) {
+  group.updateWorldMatrix(true, false);
+  group.getWorldQuaternion(_q);
+  return out.set(1, 0, 0).applyQuaternion(_q).normalize();
+}
+
+function rotateBoneWorld(bone, axisWorld, angle) {
+  if (!bone || !bone.parent || !angle) return;
+  bone.parent.updateWorldMatrix(true, false);
+  bone.parent.getWorldQuaternion(_pq);
+  const axis = axisWorld.clone().applyQuaternion(_pq.invert()).normalize();
+  bone.quaternion.premultiply(new THREE.Quaternion().setFromAxisAngle(axis, angle));
+}
+
+function uprightCrouchTorso(bones, group, lean) {
+  if (!bones || !bones.mixamorigSpine || !sourceModel || !sourceModel._idleTorso) return;
+  const idle = sourceModel._idleTorso;
+  const spine = bones.mixamorigSpine;
+  for (const n of TORSO) if (n !== 'mixamorigSpine' && bones[n] && idle[n]) bones[n].quaternion.copy(idle[n]);
+  const rel = sourceModel._idleSpineRel;
+  if (!rel || !spine.parent) { if (idle[TORSO[0]]) spine.quaternion.copy(idle[TORSO[0]]); return; }
+  // Spine em pé no espaço do boneco (mais a leve inclinada lean), independente do quadril do clipe.
+  group.updateWorldMatrix(true, false);
+  const desired = group.getWorldQuaternion(new THREE.Quaternion())
+    .multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), lean || 0))
+    .multiply(rel);
+  spine.parent.updateWorldMatrix(true, false);
+  const pq = spine.parent.getWorldQuaternion(new THREE.Quaternion());
+  spine.quaternion.copy(pq.invert().multiply(desired));
+}
+
+function poseCrouchLegs(bones, group) {
+  if (!bones || !bones.mixamorigHips) return;
+  const axis = dollAxisX(group, _axis).clone();
+  const feet = ['mixamorigLeftFoot', 'mixamorigRightFoot'].map((n) => bones[n]).filter(Boolean);
+  if (feet.length < 2) return;
+  group.updateWorldMatrix(true, true);
+  const before = feet.map((f) => f.getWorldPosition(new THREE.Vector3()).y);
+  for (const side of ['Left', 'Right']) {
+    rotateBoneWorld(bones['mixamorig' + side + 'UpLeg'], axis, CROUCH_THIGH);
+    rotateBoneWorld(bones['mixamorig' + side + 'Leg'], axis, CROUCH_SHIN);
+    rotateBoneWorld(bones['mixamorig' + side + 'Foot'], axis, CROUCH_FOOT);
+  }
+  group.updateWorldMatrix(true, true);
+  const after = feet.map((f) => f.getWorldPosition(new THREE.Vector3()).y);
+  const dy = ((before[0] - after[0]) + (before[1] - after[1])) * 0.5;
+  const hips = bones.mixamorigHips;
+  const parent = hips.parent;
+  if (!parent) return;
+  parent.getWorldQuaternion(_pq);
+  parent.getWorldScale(_s);
+  _v.set(0, dy, 0).applyQuaternion(_pq.invert()).divide(_s);
+  hips.position.add(_v);
 }
 
 function findSkin(root) {
@@ -475,9 +576,11 @@ function stepShowcase(npc, dt) {
     }
   }
   if (npc.mixer) npc.mixer.update(dt);
-  if (spec.clip === 'crouch_walk') {
-    const spine = findBone(npc.body, 'mixamorigSpine1');
-    if (spine) spine.rotation.x += Math.sin(npc.clock * 1.8) * 0.02;
+  if (spec.crouchIdle) {
+    const bones = {};
+    npc.body.traverse((o) => { if (o.isBone) bones[o.name] = o; });
+    uprightCrouchTorso(bones, npc.group, 0.2);
+    poseCrouchLegs(bones, npc.group);
   }
   if (npc.face) applyVinilFace(npc.face, vinilFaceName());
 }
