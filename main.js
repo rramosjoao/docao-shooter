@@ -5370,6 +5370,7 @@ function finishVinilPistolView(dt) {
     if (frame) {
       fp.root.position.x += frame.x || 0;
       fp.root.position.y += frame.y || 0;
+      fp.root.position.z += frame.z || 0;
       fp.root.rotation.x += frame.rx || 0;
       fp.root.rotation.z += frame.rz || 0;
     }

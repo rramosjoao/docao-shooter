@@ -145,7 +145,9 @@ export const VINIL_FP_POSES = {
     optL: { st: 0.5, fore: [0.54, 0.74, -0.41] },
     fingersR: { Thumb: [0.04, 0.06, 0], Index: [0, 0, 0], Middle: [0.06, 0.05, 0.03], Ring: [0.1, 0.08, 0], Pinky: [0.14, 0.1, -0.05] },
     fingersL: { Thumb: [0.1, 0.15, 0], Index: [0.45, 0.55, 0.06], Middle: [0.5, 0.58, 0.01], Ring: [0.55, 0.6, -0.04], Pinky: [0.6, 0.62, -0.09] },
-    bolt: { off: [0.0, 0.0, 0.0], along: [-0.3, 0.6, -0.75], palm: [-0.9, -0.2, -0.2], fingers: { Thumb: [0.3, 0.3, 0], Index: [0.5, 0.5, 0.05], Middle: [0.55, 0.5, 0], Ring: [0.6, 0.55, -0.05], Pinky: [0.65, 0.6, -0.1] } },
+    // ferrolho: a mão vem pela direita com a palma pra baixo e fecha os dedos por cima da bolinha (antes a palma
+    // aberta virava pra câmera e cobria a luneta inteira)
+    bolt: { off: [0.02, -0.03, 0.0], along: [-0.6, 0.2, -0.75], palm: [-0.2, -0.9, 0.3], fingers: { Thumb: [0.3, 0.3, 0], Index: [0.7, 0.7, 0.05], Middle: [0.75, 0.7, 0], Ring: [0.8, 0.75, -0.05], Pinky: [0.85, 0.8, -0.1] } },
   },
   knife: {
     knifeC: 0.0, twist: 0,
@@ -157,6 +159,14 @@ export const VINIL_FP_POSES = {
   pistolMag: { off: [-0.005, -0.03, 0.01], along: [0.15, 0.2, -0.95], palm: [0.2, 0.97, 0.0], fingers: { Thumb: [-0.35, -0.2, 0.1], Index: [-0.45, -0.25, 0.08], Middle: [-0.42, -0.22, 0.03], Ring: [-0.4, -0.2, -0.03], Pinky: [-0.38, -0.2, -0.08] } },
   pistolRack: { p: [-0.03, 0.13, 0.02], along: [0.25, -0.2, -0.95], palm: [0.55, -0.8, 0.1], opt: { st: 0.2, fore: [0.45, 0.55, -0.7] } },
   rifleCh: { off: [-0.01, 0.06, 0.03], along: [0.85, -0.3, -0.4], palm: [0.3, -0.95, 0.1], fingers: { Thumb: [0.2, 0.2, 0], Index: [0.7, 0.8, 0.05], Middle: [0.75, 0.8, 0], Ring: [0.8, 0.8, -0.04], Pinky: [0.85, 0.8, -0.08] } },
+  // recarga da pistola (quadro da arma, somado ao do jogo): fica no centro-baixo, inclinada pra boca do cabo
+  // olhar pra mão esquerda, que vem de baixo/esquerda com braço curto (sem manga cruzando a tela)
+  pistolReload: { x: -0.16, y: 0.18, rx: 0.45, rz: 0.0, seat: 0.02, release: 0.07 },
+  // sniper: quadro da arma no ferrolho e na recarga (pequeno giro pra mostrar o ferrolho sem a mão cobrir a luneta)
+  sniperBolt: { x: -0.06, y: -0.01, z: -0.2, rx: 0.06, rz: 0.15 },
+  sniperReload: { x: -0.05, y: 0.0, z: -0.2, rx: 0.06, rz: 0.1 },
+  // sniper: a mão esquerda pega a bala embaixo/à direita e empurra pela janela do ferrolho aberto
+  sniperFeed: { off: [0.02, -0.03, 0.01], along: [0.3, 0.5, -0.8], palm: [0.1, 0.9, 0.3], fingers: { Thumb: [0.35, 0.3, 0.05], Index: [0.55, 0.6, 0.05], Middle: [0.9, 0.9, 0], Ring: [0.95, 0.9, -0.04], Pinky: [1.0, 0.9, -0.08] } },
   rifleMag: { off: [-0.01, -0.04, 0.0], along: [0.15, 0.2, -0.95], palm: [0.2, 0.97, 0.0], fingers: { Thumb: [-0.25, -0.1, 0.1], Index: [-0.3, -0.15, 0.08], Middle: [-0.28, -0.12, 0.03], Ring: [-0.26, -0.1, -0.03], Pinky: [-0.24, -0.1, -0.08] } },
 };
 
@@ -379,39 +389,31 @@ export function createVinilFp() {
   }
 
   function posePistol(o) {
-    const P = VINIL_FP_POSES.pistol, M = VINIL_FP_POSES.pistolMag;
-    const k = o.reload;
-    const flex = Math.max(0, o.kick || 0);
-    const seat = k >= 0 ? Math.sin(ss(0.56, 0.7, k) * Math.PI) : 0;
+    const P = VINIL_FP_POSES.pistol, M = VINIL_FP_POSES.pistolMag, PR = VINIL_FP_POSES.pistolReload;
+    const k = o.reload, rel = k >= 0;
+    // tiro: as duas mãos ficam presas no cabo e sobem junto com a arma (o coice é do grupo da arma);
+    // antes o punho dobrava sozinho e a mão descolava do cabo a cada tiro
     place('R', handVia('R', _m2.identity()), P.optR);
-    bendHand('R', flex * 0.55 + seat * 0.14, 0, -flex * 0.22);
     curlHand(pack, 'R', P.fingersR);
     const mw = magWeight(k, o.mag);
     const restL = handVia('L', _m2.identity());
     let L = restL;
     if (mw.w > 0 || mw.away > 0) {
       const onMag = magHand(o.mag, M);
-      const low = { p: restL.p.clone().add(new THREE.Vector3(-0.08, -0.22, 0.06)), q: onMag ? onMag.q : restL.q };
+      const low = { p: restL.p.clone().add(new THREE.Vector3(-0.06, -0.2, 0.04)), q: onMag ? onMag.q : restL.q };
       L = mixHand(restL, low, mw.away);
       if (onMag && mw.w > 0) L = mixHand(L, onMag, mw.w);
     }
-    // ferrolho no fim: a mão esquerda passa por cima e puxa junto com o slide
-    const rack = k >= 0 ? ss(0.8, 0.87, k) * (1 - ss(0.95, 1, k)) : 0;
-    if (rack > 0) {
-      const pull = o.slide ? Math.max(0, o.slide.position.z) : 0;
-      const RK = VINIL_FP_POSES.pistolRack;
-      const top = handAt([RK.p[0], RK.p[1], RK.p[2] + pull], RK.along, RK.palm);
-      L = mixHand(L, top, rack);
-    }
-    // no ferrolho o antebraço vem de baixo/esquerda (sem o cotovelo subir na frente da câmera)
-    const R = VINIL_FP_POSES.pistolRack;
-    place('L', L, rack > 0 ? mixOpt(P.optL, R.opt, rack) : P.optL);
-    curlHand(pack, 'L', mixFingers(P.fingersL, M.fingers, Math.max(mw.w, mw.away * 0.6, rack * 0.3)));
-    if (!(k >= 0)) return { x: 0, y: 0, rx: 0, rz: 0 };
-    // Sobe a pistola pro centro-direita. O tilt real continua, só não
-    // empurra o pente pra fora da tela.
-    const env = ss(0, 0.15, k) * (1 - ss(0.9, 1, k));
-    return { x: -0.05 * env, y: 0.2 * env + seat * 0.032, rx: -0.12 * env, rz: -0.32 * env };
+    place('L', L, P.optL);
+    curlHand(pack, 'L', mixFingers(P.fingersL, M.fingers, Math.max(mw.w, mw.away * 0.6)));
+    if (!rel) return { x: 0, y: 0, rx: 0, rz: 0 };
+    // ferrolho travado atrás (pente vazio) e solto pelo polegar direito no fim: sem a mão esquerda
+    // passar por cima da arma (era isso que jogava a manga vermelha pela tela toda)
+    if (o.slide) o.slide.position.z = 0.075 * ss(0.04, 0.1, k) * (1 - ss(0.79, 0.815, k));
+    const env = ss(0, 0.16, k) * (1 - ss(0.86, 1, k));
+    const seat = Math.sin(ss(0.68, 0.76, k) * Math.PI); // tapinha do pente encaixando
+    const snap = Math.sin(ss(0.79, 0.87, k) * Math.PI); // ferrolho batendo pra frente
+    return { x: PR.x * env, y: PR.y * env + seat * PR.seat * 0.5 + snap * 0.01, rx: PR.rx * env + seat * PR.seat + snap * PR.release, rz: PR.rz * env };
   }
 
   function poseLong(key, o) {
@@ -421,14 +423,18 @@ export function createVinilFp() {
     // sniper: a mão direita larga o cabo e vai no ferrolho (mesmo caminho da mão do modelo, que fica escondida)
     const gun = group.parent;
     const boltPart = gun && gun.userData.boltPart;
-    if (key === 'sniper' && boltPart && o.boltW > 0) {
+    // recarga da sniper: a mão direita só vai no ferrolho pra abrir (início) e fechar (fim); no meio volta pro
+    // cabo e deixa a janela livre pra mão esquerda pôr as balas (antes ficava em cima da janela a recarga toda)
+    let boltW = o.boltW || 0;
+    if (key === 'sniper' && o.reload >= 0) { const k = o.reload; boltW = Math.min(1, ss(0.01, 0.08, k) * (1 - ss(0.27, 0.35, k)) + ss(0.7, 0.78, k) * (1 - ss(0.93, 0.99, k))); }
+    if (key === 'sniper' && boltPart && boltW > 0) {
       const B = P.bolt;
       // bolinha vermelha do ferrolho (espaço da arma = do grupo): a mão vai nela, não na mão antiga do modelo
       boltPart.updateMatrix();
       const bp = _v4.set(gun.userData.knobX || 0.1, 0, 0).applyMatrix4(boltPart.matrix);
       const on = handAt([bp.x + B.off[0], bp.y + B.off[1], bp.z + B.off[2]], B.along, B.palm);
-      Rh = mixHand(R, on, o.boltW);
-      fR = mixFingers(P.fingersR, B.fingers, o.boltW);
+      Rh = mixHand(R, on, boltW);
+      fR = mixFingers(P.fingersR, B.fingers, boltW);
     }
     place('R', Rh, P.optR);
     curlHand(pack, 'R', fR);
@@ -452,9 +458,34 @@ export function createVinilFp() {
         optL = mixOpt(optL, C.opt, rack);
       }
     }
+    let frame = null;
+    if (key === 'sniper') {
+      const k = o.reload;
+      if (k >= 0) {
+        const F = VINIL_FP_POSES.sniperFeed, rest = gun && gun.userData.boltRest;
+        // mesmas balas do jogo (0,28–0,66): a mão vai do guarda-mão até embaixo da janela e empurra cada bala
+        const feed = ss(0.17, 0.27, k) * (1 - ss(0.68, 0.78, k));
+        if (rest && feed > 0) {
+          let a = 0;
+          for (const c of [0.4, 0.53, 0.66]) {
+            if (k >= c - 0.13 && k < c + 0.002) { const u = (k - (c - 0.13)) / 0.13; a = c === 0.4 ? ss(0.08, 1, u) : (u < 0.22 ? 1 - ss(0, 0.22, u) : ss(0.22, 1, u)); }
+          }
+          if (k >= 0.662) a = 1;
+          const px = rest.x + 0.085 - 0.14 * a + F.off[0], py = rest.y - 0.07 + 0.09 * a + F.off[1], pz = rest.z + 0.04 - 0.06 * a + F.off[2];
+          L = mixHand(L, handAt([px, py, pz], F.along, F.palm), feed);
+          fL = mixFingers(fL, F.fingers, feed);
+          optL = mixOpt(optL, { st: 0.45 }, feed);
+        }
+        const SR = VINIL_FP_POSES.sniperReload, env = ss(0, 0.14, k) * (1 - ss(0.86, 1, k));
+        frame = { x: SR.x * env, y: SR.y * env, z: (SR.z || 0) * env, rx: SR.rx * env, rz: SR.rz * env };
+      } else if (o.boltW > 0) {
+        const SB = VINIL_FP_POSES.sniperBolt, w = o.boltW;
+        frame = { x: SB.x * w, y: SB.y * w, z: (SB.z || 0) * w, rx: SB.rx * w, rz: SB.rz * w };
+      }
+    }
     place('L', L, optL);
     curlHand(pack, 'L', fL);
-    return null;
+    return frame;
   }
 
   function poseKnife(o) {
