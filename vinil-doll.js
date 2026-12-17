@@ -14,6 +14,15 @@ const GLB_URL = new URL('./assets/docao-mixamo/docao-vinil-anim.glb', import.met
 
 // Topo do crânio do Docão procedural, sem orelha e sem tufinho.
 export const VINIL_HEAD_TOP = 2.04;
+// Medidas com os pés em y = 0 (idle), em unidades do mundo:
+//   Docão procedural: crânio (HEAD.y1) 2,040 · tufinho 2,091 · ponta das orelhas 2,395.
+//   Vinil antes: a escala 1,198 levava o percentil 90 da faixa central a 2,04, mas esse
+//   percentil cai no meio do topete. O topo real do crânio do vinil (cúpula de trás, onde
+//   o topete nasce, sem topete e sem orelha) ficava em ~2,084; topo das orelhas caídas
+//   ~2,079; ponta do topete 2,143. Ou seja, o crânio do vinil ficava ~2 % acima do antigo.
+//   Correção 2,040 / 2,084 ≈ 0,9789: escala 1,198 → ~1,173, crânio do vinil em 2,040.
+const VINIL_SKULL_MEASURED = 2.084;
+const VINIL_SKULL_FIX = VINIL_HEAD_TOP / VINIL_SKULL_MEASURED;
 const VINIL_OLD_TOP = 2.28;
 export const vinilFitK = () => VINIL_HEAD_TOP / VINIL_OLD_TOP;
 let _eyeY = 1.52;
@@ -164,7 +173,7 @@ function groundAndScale(fit, mesh) {
   mesh.skeleton.update();
   const range = vertexRange(mesh);
   const h = (range.crown - range.minY) || 1;
-  const s = VINIL_HEAD_TOP / h;
+  const s = (VINIL_HEAD_TOP / h) * VINIL_SKULL_FIX;
   fit.scale.setScalar(s);
   fit.updateMatrixWorld(true);
   mesh.skeleton.update();
