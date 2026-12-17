@@ -259,9 +259,11 @@ function tick(model, dt, speed, crouch) {
   if (holdCrouch && actions.crouch_walk) actions.crouch_walk.time = CROUCH_FRAME;
   const fit = model.group.children[0];
   if (fit && fit.userData.groundY != null) {
-    const lift = name === 'crouch_walk' ? CROUCH_LIFT : 0;
-    act.lift = (act.lift || 0) + (lift - (act.lift || 0)) * (1 - Math.exp(-10 * step));
-    fit.position.y = fit.userData.groundY + act.lift;
+    // Sem levantar fixo no agachado: o CROUCH_LIFT deixava o agachado parado ~4 cm no ar.
+    // Em vez disso, o contato com o chão (keepFeetOnGround) só levanta quando algum pé
+    // entraria no chão, então parado, andando, agachado e andando agachado ficam no chão.
+    fit.position.y = fit.userData.groundY;
+    if (name !== 'dance') keepFeetOnGround(model.group, fit, act, step);
   }
   if (act.kick > 0) {
     act.kick = Math.max(0, act.kick - step * 7);
@@ -359,6 +361,64 @@ function cloneSkinned(source) {
   return cloned;
 }
 
+// Contato dos pés com o chão. Os clipes do Mixamo afundam um pouco (walk/run ~2–3,5 cm) e o
+// crouch_walk afunda até ~5 cm no meio do passo e ~13 cm quando a ponta do pé esquerdo
+// dobra pra baixo perto do fim do ciclo. Mede o ponto mais baixo da malha das pernas/pés
+// (vértices presos a coxa, canela, pé e dedos) no espaço do boneco e, se estiver abaixo de
+// y = 0, sobe o fit só o necessário. Não mexe em osso nenhum, então a pose inclinada do
+// agachado continua igual e nada acumula (sem balanço de boneco de posto).
+const _footV = new THREE.Vector3();
+const _footInv = new THREE.Matrix4();
+function footVertexIndex(mesh) {
+  if (mesh.userData.footIdx) return mesh.userData.footIdx;
+  const geo = mesh.geometry;
+  const si = geo.attributes.skinIndex, sw = geo.attributes.skinWeight;
+  const bones = mesh.skeleton.bones;
+  const leg = bones.map((b) => /UpLeg|Leg|Foot|Toe/.test(b.name));
+  const idx = [];
+  for (let i = 0; i < geo.attributes.position.count; i++) {
+    let w = 0;
+    for (let k = 0; k < 4; k++) if (leg[si.getComponent(i, k)]) w += sw.getComponent(i, k);
+    if (w > 0.5) idx.push(i);
+  }
+  mesh.userData.footIdx = idx;
+  return idx;
+}
+function lowestFootY(group, mesh) {
+  const idx = footVertexIndex(mesh);
+  // updateMatrixWorld (e não updateWorldMatrix) pra atualizar os filhos: no modo 'attached'
+  // o SkinnedMesh só recalcula o bindMatrixInverse no próprio updateMatrixWorld. Sem isso a
+  // medida usava a matriz do quadro anterior (já levantado) e o levante se acumulava,
+  // deixando o boneco ~22 cm no ar até parado.
+  group.updateWorldMatrix(true, false);
+  group.updateMatrixWorld(true);
+  mesh.skeleton.update();
+  _footInv.copy(group.matrixWorld).invert();
+  let minY = Infinity;
+  for (let n = 0; n < idx.length; n++) {
+    mesh.getVertexPosition(idx[n], _footV);
+    mesh.localToWorld(_footV);
+    _footV.applyMatrix4(_footInv);
+    if (_footV.y < minY) minY = _footV.y;
+  }
+  return minY;
+}
+function keepFeetOnGround(group, fit, state, dt) {
+  const mesh = findSkin(fit);
+  if (!mesh || !mesh.skeleton || fit.userData.groundY == null) return;
+  fit.position.y = fit.userData.groundY;
+  group.updateWorldMatrix(true, true);
+  let min = lowestFootY(group, mesh);
+  let lift = min < 0 ? -min : 0;
+  if (lift > 0) {
+    fit.position.y = fit.userData.groundY + lift;
+    // segunda passada: a escala do fit pode não ser 1
+    min = lowestFootY(group, mesh);
+    if (min < 0) { lift += -min; fit.position.y = fit.userData.groundY + lift; }
+  }
+  state.footLift = lift;
+}
+
 const SHOWCASE = [
   { id: 'parado', clip: 'idle', x: -6, z: 4.6 },
   { id: 'andando', clip: 'walk', x: -2.8, z: 4.6, patrol: true },
@@ -390,7 +450,8 @@ function buildShowcase() {
     group.position.set(spec.x, 0, spec.z);
     const fit = new THREE.Group();
     fit.scale.setScalar(pose.s);
-    fit.position.set(pose.x, pose.y + (spec.clip === 'crouch_walk' ? CROUCH_LIFT : 0), pose.z);
+    fit.position.set(pose.x, pose.y, pose.z);
+    fit.userData.groundY = pose.y;
     group.add(fit);
     const body = cloneSkinned(sourceModel._template);
     fit.add(body);
@@ -479,6 +540,7 @@ function stepShowcase(npc, dt) {
   // Agachado da praça: crouch_walk pausado no mesmo quadro inclinado. Sem a soma no spine,
   // que acumulava e fazia o tronco balançar (boneco de posto).
   if (spec.crouchIdle && npc.action) npc.action.time = CROUCH_FRAME;
+  if (spec.clip !== 'dance') keepFeetOnGround(npc.group, npc.fit, npc, dt);
   if (npc.face) applyVinilFace(npc.face, vinilFaceName());
 }
 
