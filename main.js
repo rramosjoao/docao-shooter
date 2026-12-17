@@ -134,6 +134,7 @@ import { initQuartel, quartelOn, quartelPanelOpen, quartelStart, quartelStop, qu
 import { vinilDollOn, makeVinilDoll, vinilEyeY, vinilFitK, tickVinilShowcase, hideVinilShowcase } from './vinil-doll.js';
 import { createVinilFp, preloadVinilFp } from './vinil-fp.js';
 import { tickVinilTargets } from './vinil-targets.js'; // DOC-53: alvos de tiro do Quartel (só ?boneco=vinil)
+import { tickVinilSkins, cycleVinilSkin } from './vinil-skins.js'; // DOC-56: 3 skins existentes no boneco vinil (só ?boneco=vinil)
 const VT_HOOKS = { get scene() { return scene; }, get camera() { return camera; }, get player() { return player; }, groundAt: (x, z) => { try { return groundAt(x, z, 3); } catch (e) { return 0; } }, wallDistance: (o, d, far) => wallDistance(o, d, far), panel: () => quartelPanelOpen(), weapon: () => vinilFpKey(vinilFpWeapon()) };
 import { QUARTEL, isQuartel } from './shared/quartel.js';
 import { skinChannel, ownedWeaponSkins, equippedWeaponSkin, unlockedKnifeModels } from './shared/arsenal-skins.js?v=knife-models';
@@ -8707,6 +8708,7 @@ document.addEventListener('keydown', (e) => {
   if (benchKey(e)) { e.preventDefault(); return; }
   if (killcamGunKey(e)) { e.preventDefault(); return; }
   if (classMenuKey(e)) { e.preventDefault(); return; }
+  if (e.code === 'KeyK' && !e.repeat && quartelOn() && vinilDollOn() && !quartelPanelOpen()) { e.preventDefault(); cycleVinilSkin(); return; }
   if (e.code === 'KeyK') voicePtt(true);
   if (e.code === 'KeyJ' && !e.repeat && online) { e.preventDefault(); voiceCycle(); }
   if (state === 'playing' && isBomb() && bombFrozen(bombS) && player && player.alive && !e.repeat) { // Bomba, preparação: painel de troca de arma
@@ -8812,6 +8814,7 @@ function loop() {
     if (online) netTick(dt);
     if (quartelOn()) quartelTick(dt);
     tickVinilTargets(dt, quartelOn() && vinilDollOn(), quartelOn() ? VT_HOOKS : null); // DOC-53: alvos (só ?boneco=vinil)
+    tickVinilSkins(scene, quartelOn() && vinilDollOn(), ghost && ghost.model); // DOC-56: skins na vitrine e no jogador (só ?boneco=vinil)
     for (const e of entities) if (!e.isPlayer) updateBot(e, dt);
     updateFootsteps(dt);
     if (gasSim && !online) stepGasLocal();
