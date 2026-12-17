@@ -5298,9 +5298,21 @@ function applyPersonality(p, w, dt, moving, inspectK) {
   if (inspectK >= 0) addPose(inspectFlair(key, inspectK, !!(fp.ins && fp.ins.egg)));
 }
 function vinilPistolView() { return !!(player && vinilDollOn() && quartelOn() && qCam.fp); }
+// 1ª pessoa do vinil: as 4 armas do jogo como estão (1 fuzil, 2 pistola, 3 faca, 4 sniper)
+const VINIL_FP_W = [0, PISTOL, KNIFE, SNIPER_W];
+const vinilFpKey = (i) => (i === 0 ? 'rifle' : i === SNIPER_W ? 'sniper' : i === KNIFE ? 'knife' : 'pistol');
+function vinilFpWeapon() { return VINIL_FP_W.includes(fp.vinilW) ? fp.vinilW : PISTOL; }
+function vinilBoltWeight(gun) { // quanto a mão direita está no ferrolho da sniper (0 = no cabo)
+  const h = gun && gun.userData.boltHand, g = gun && gun.userData.grip, r = gun && gun.userData.boltRest;
+  if (!h || !g || !r) return 0;
+  const busy = fp.actionT > 0 || (fp.vinilRel && fp.vinilRel.k < 1);
+  if (!busy) return 0;
+  const full = Math.hypot(r.x - g.x, r.y - g.y, r.z - g.z) || 0.1;
+  return clamp(Math.hypot(h.position.x - g.x, h.position.y - g.y, h.position.z - g.z) / (full * 0.8), 0, 1);
+}
 function beginVinilPistolView(dt) {
   const p = player;
-  p.weapon = PISTOL;
+  p.weapon = vinilFpWeapon();
   if (fp.vinilRel) {
     fp.vinilRel.t += dt;
     fp.vinilRel.k = Math.min(1, fp.vinilRel.t / (fp.vinilRel.len || 1.1));
@@ -5310,17 +5322,21 @@ function beginVinilPistolView(dt) {
     p.switchEnd = fp.vinilDrawUntil;
     p.switchDur = fp.vinilDrawDur || 0.42;
   }
+  const w = WEAPONS[p.weapon];
+  if ((mouseDown || vinilLmb) && w.auto && !quartelPanelOpen()) vinilFpShoot(); // fuzil automático e faca segurando o clique
 }
 function stowVinilHands() {
+  if (fp.vinilHid && fp.vinilHid.size) { for (const c of fp.vinilHid) c.visible = true; fp.vinilHid.clear(); } // braço do Docão no rig da faca volta
   const hands = fp.vinilHands;
   if (!hands || !hands.group.parent) return;
   hands.group.parent.remove(hands.group);
 }
 function finishVinilPistolView(dt) {
   if (!player || !player.alive) { fp.root.visible = false; stowVinilHands(); return; }
-  fp.root.visible = true;
+  const wi = vinilFpWeapon(), w = WEAPONS[wi];
+  fp.root.visible = !scoped(); // na luneta a arma some, igual ao jogo
   fp.guns.forEach((g, i) => {
-    g.visible = i === PISTOL;
+    g.visible = i === wi;
     if (g.userData.twin) g.userData.twin.visible = false;
     if (g.userData.extra) g.userData.extra.visible = false;
   });
@@ -5333,7 +5349,11 @@ function finishVinilPistolView(dt) {
   if (fp.pumpHand) fp.pumpHand.visible = false;
   if (fp.cup) fp.cup.visible = false;
   if (fp.cupHand) fp.cupHand.visible = false;
-  const gun = fp.guns[PISTOL];
+  const gun = fp.guns[wi];
+  if (gun && wi === KNIFE) { // o braço do Docão mora dentro do rig da faca: some só enquanto o vinil segura
+    for (const c of gun.children) if (c !== fp.kpiv && c.visible && !(c.name === 'vinil-maos')) { c.visible = false; (fp.vinilHid ||= new Set()).add(c); }
+  }
+  if (gun && gun.userData.boltHand) gun.userData.boltHand.visible = false; // a mão direita do vinil faz o ferrolho
   const hands = fp.vinilHands;
   if (hands && gun) {
     if (hands.group.parent !== gun) gun.add(hands.group);
@@ -5341,7 +5361,12 @@ function finishVinilPistolView(dt) {
     hands.group.position.set(0, 0, 0);
     hands.group.rotation.set(0, 0, 0);
     hands.group.scale.set(1, 1, 1);
-    const frame = hands.pose(fp.vinilRel ? fp.vinilRel.k : -1, fp.pMag, fp.slide, dt, fp.kick);
+    const frame = hands.update({
+      weapon: vinilFpKey(wi), reload: fp.vinilRel && !w.melee ? fp.vinilRel.k : -1,
+      mag: wi === PISTOL ? fp.pMag : wi === 0 ? fp.rMag : null, slide: fp.slide, kick: fp.kick,
+      boltHand: gun.userData.boltHand, boltW: wi === SNIPER_W ? vinilBoltWeight(gun) : 0,
+      knifePiv: fp.kpiv, knife: fp.kpiv && fp.kpiv.children.find((c) => c.userData.knifeSkin),
+    });
     if (frame) {
       fp.root.position.x += frame.x || 0;
       fp.root.position.y += frame.y || 0;
@@ -5656,7 +5681,7 @@ function ejectCase(src) { // cápsula pulando pra direita a cada tiro da FAMAS
 }
 function fpReload(p, w, dt) {
   const out = { dip: 0, tilt: 0, pitch: 0, yaw: 0 }, i = p.weapon;
-  const vinilRel = (i === PISTOL && vinilDollOn() && quartelOn() && qCam.fp && fp.vinilRel && fp.vinilRel.k < 1) ? fp.vinilRel : null;
+  const vinilRel = (vinilDollOn() && quartelOn() && qCam.fp && i === vinilFpWeapon() && fp.vinilRel && fp.vinilRel.k < 1) ? fp.vinilRel : null;
   const on = p.reloadEnd > gameTime || !!vinilRel;
   for (let j = fp.drops.length - 1; j >= 0; j--) { const d = fp.drops[j]; d.t += dt; d.vel.y -= 5 * dt; d.m.position.addScaledVector(d.vel, dt); d.m.rotation.x += d.spin.x * dt; d.m.rotation.z += d.spin.z * dt; if (d.t > 0.8) { fpScene.remove(d.m); fp.drops.splice(j, 1); } }
   // posições de descanso
@@ -6394,8 +6419,12 @@ function updatePlayer(dt) {
   const vamp = ultOn && p.ultForm === 'vampiro';
   const bebado = ultOn && p.ultForm === 'bebado';
   stepCrouch(p, (p.down || p.tank || p.big || vamp) ? 0 : (!guiding && !chatTyping() && (keys.ShiftLeft || keys.ShiftRight) ? 1 : 0), dt, PHYS);
+  const vinilAim = vinilPistolView() ? p.weapon : null; // vinil em 1ª pessoa: mira com a arma que está na mão dele
+  if (vinilAim !== null) p.weapon = vinilFpWeapon();
+  try {
   const bolting = fp.actionT > 0 && WEAPONS[p.weapon].bolt;
-  updateAds(dt, !p.utilSel && !p.down && !guiding && !bolting && !emote.on && !isKnife(p.weapon) && !isSaber(p.weapon) && !WEAPONS[p.weapon].noAds && rightDown && p.reloadEnd <= gameTime && p.switchEnd <= gameTime); // minigun sem zoom: o botão direito só embala. Caído não mira. Granada na mão: o direito joga na força mínima.
+  updateAds(dt, !p.utilSel && !p.down && !guiding && !bolting && !emote.on && !isKnife(p.weapon) && !isSaber(p.weapon) && !WEAPONS[p.weapon].noAds && (rightDown || (vinilAim !== null && vinilRmb)) && p.reloadEnd <= gameTime && p.switchEnd <= gameTime && !(vinilAim !== null && (fp.vinilRel || fp.vinilDrawUntil > gameTime))); // minigun sem zoom: o botão direito só embala. Caído não mira. Granada na mão: o direito joga na força mínima.
+  } finally { if (vinilAim !== null) p.weapon = vinilAim; }
   if (p.weapon !== MINIGUN && p.mgHeat) { p.mgHeat = Math.max(0, p.mgHeat - WEAPONS[MINIGUN].spin.cool * dt); if (p.mgHeat <= 0) p.mgHot = false; } // guardada também esfria
   saberSfx.hum(isSaber(p.weapon) && !guiding);
   if (isSaber(p.weapon) && !guiding) saberSfx.humDrive(Math.min(1, Math.hypot(p.vel.x, p.vel.z) / SPEED + (fp.actionT > 0 ? 0.65 : 0) + (p.saber && p.saber.blocking ? 0.3 : 0)));
@@ -7714,6 +7743,7 @@ initQuartel({ // Quartel (hub social): ganchos pro quartel.js (que não enxerga 
   lookFront: () => quartelLookFront(),
   fpToggle: () => quartelVinilHands(),
   fpOn: () => !!(vinilDollOn() && qCam.fp),
+  fpWeapon: (n) => vinilPickWeapon(n),
   fpReload: () => vinilBothReload(),
   vinilReload: () => vinilBothReload(),
   send: (o) => { if (online && online.net) online.net.send(o); },
@@ -8579,8 +8609,9 @@ canvas.addEventListener('mousedown', (e) => {
   if ((player && !player.alive) || invPick) return; // morto ou com o painel de armas (B) aberto: o clique no jogo NÃO recaptura o mouse, o cursor fica livre pra clicar nas armas (volta ao renascer/fechar o B)
   if (chatTyping()) closeChat(false);
   if (e.button === 2) e.preventDefault(); // senão o navegador solta o mouse ao abrir o menu
+  if (e.button === 2 && quartelOn() && vinilDollOn() && qCam.fp) vinilRmb = true;
   if (e.button === 0 && quartelOn() && vinilDollOn() && !quartelPanelOpen()) {
-    if (qCam.fp) vinilFpShoot();
+    if (qCam.fp) { vinilLmb = true; vinilFpShoot(); }
     else if (ghost && ghost.model && ghost.model.vinilShot) ghost.model.vinilShot();
   }
   if (e.button === 0 && (document.pointerLockElement || !deathUnlock)) { mouseDown = true; firedThisPress = false; armUtil('left'); }
@@ -8588,9 +8619,12 @@ canvas.addEventListener('mousedown', (e) => {
   if (!document.pointerLockElement) lockPointer();
 });
 // botão direito: mira (ADS) nas armas de fogo; com a faca na mão vira a estocada
+let vinilLmb = false, vinilRmb = false; // vinil em 1ª pessoa no Quartel: o Quartel zera mouseDown/rightDown, então o vinil guarda os botões à parte
 let clickLatch = 0, rightDown = false, rightLatch = 0, rightFired = false, rightStale = false; // clique mais curto que um frame ainda dispara (máquinas lentas)
 document.addEventListener('contextmenu', (e) => { if (state === 'playing' || document.pointerLockElement) e.preventDefault(); });
 document.addEventListener('mouseup', (e) => {
+  if (e.button === 0) vinilLmb = false;
+  if (e.button === 2) vinilRmb = false;
   if (e.button === 0) { if (utilArm === 'left') releaseUtil('left'); else if (mouseDown && !firedThisPress) clickLatch = performance.now(); mouseDown = false; }
   if (e.button === 2) { if (utilArm === 'right') releaseUtil('right'); else { const ww = player && WEAPONS[player.weapon]; if (rightDown && !rightFired && !rightStale && player && (isKnife(player.weapon) || (ww && (ww.shield || ww.akimbo)))) rightLatch = performance.now(); } rightDown = false; rightStale = false; }
 });
@@ -8742,7 +8776,7 @@ document.addEventListener('keydown', (e) => {
   } else if (state === 'paused' && (e.code === 'KeyP')) resume();
 });
 document.addEventListener('keyup', (e) => { if (e.code === 'KeyK') voicePtt(false); if (e.code === 'Space') spaceHold = false; keys[e.code] = false; if (e.code === 'KeyQ' && state === 'playing') releaseCharge(); if (e.code === 'Tab') $('tabboard').classList.add('hidden'); });
-addEventListener('blur', () => { voicePtt(false); spaceHold = false; for (const k in keys) keys[k] = false; mouseDown = false; rightDown = false; utilArm = null; if (player) { player.charging = false; player.bowDraw = 0; player.eggDraw = 0; arcLine.visible = arcMark.visible = false; } });
+addEventListener('blur', () => { vinilLmb = vinilRmb = false; voicePtt(false); spaceHold = false; for (const k in keys) keys[k] = false; mouseDown = false; rightDown = false; utilArm = null; if (player) { player.charging = false; player.bowDraw = 0; player.eggDraw = 0; arcLine.visible = arcMark.visible = false; } });
 
 // ---------------- Loop ----------------
 const clock = new THREE.Clock(); let menuT = 0, danceT = 0;
@@ -12719,6 +12753,8 @@ window.__docao = { renderer, fxBurst: (x, y, z) => burst(new V3(x, y, z)), setBr
   get mode() { return mode; }, get botDiff() { return botDiff; }, get zone() { return zone; }, set zone(v) { zone = v; }, get teamScore() { return teamScore; }, get spawnHold() { return spawnHold; }, get selectedPrimary() { return selectedPrimary; },
   ARMS_STAGES, GOLD_KNIFE, equipArmsLocal, get armsWinner() { return armsWinner; }, DOM, applyTeam, damage, respawn: (e) => respawn(e), get discs() { return discs; }, get rays() { return rays; }, armRay: (tier = 0) => { const p = player; if (!p) return; if (!p.slotOn) p.slotOn = [1, 1, 1]; p.slotOn[1] = 1; p.slots[1] = RAY; p.secondary = RAY; if (!p.pap) p.pap = {}; p.pap[RAY] = tier | 0; if (!p.mag || p.mag.length < WEAPONS.length) p.mag = WEAPONS.map((w) => w.mag); if (!p.reserve || p.reserve.length < WEAPONS.length) p.reserve = WEAPONS.map((w) => w.reserve); const g = withPap(WEAPONS[RAY], tier | 0); p.mag[RAY] = g.mag; p.reserve[RAY] = g.reserve; switchWeapon(p, RAY); setWeapon(p, RAY); p.switchEnd = gameTime; }, showBox: (w) => { survBox = { phase: 'offer', weapon: w, until: gameTime + 40, owner: player ? player.id : 0 }; }, get survLayout() { return survGfx && survGfx.layout; }, shootRay: () => { if (!player) return; const dir = new V3(0, 0, -1).applyQuaternion(camera.quaternion); launchRay(player, camera.localToWorld(new V3(0.06, -0.04, -0.15)), dir); }, fire, get lastTrace() { return window.__lastTrace; }, get holeCount() { return holes.length; }, get PHYS() { return PHYS; }, bulletHole, get eggs() { return eggs; }, get eggStains() { return eggStains.length; }, get eggSplat() { return Math.max(0, eggSplatUntil - gameTime); }, launchEgg: (e, o, d, k) => launchEgg(e, new V3(...o), new V3(...d).normalize(), k), fpGunNames: () => fp.guns.map((g) => g.name || ''), EGG_W, get effects() { return effects; }, fpGunEgg: () => { const e = fp.sling.userData.egg; return { vis: e.visible, y: +e.position.y.toFixed(3), z: +e.position.z.toFixed(3), pouchZ: +fp.sling.userData.pouch.position.z.toFixed(3) }; }, grantPokeball, get pokeFx() { return pokeFx; }, grantMinigun: () => grantMinigun(), MINIGUN, get mini() { const p = player; return p ? { spin: p.mgSpin || 0, heat: p.mgHeat || 0, hot: !!p.mgHot, firing: !!p.mgFiring, rot: fp.mini ? fp.mini.barrels.rotation.z : 0, glow: fp.mini ? fp.mini.glowMat.opacity : 0, glowOn: !!(fp.mini && fp.mini.glow.visible), shots: window.__mgShots || 0, steam: window.__mgSteam || 0, fov: camera.fov, guns: fp.guns.length, drops: fp.drops.length, hud: !document.getElementById('mgHud')?.hidden } : null; }, setMgHeat: (h) => { if (player) player.mgHeat = h; }, get fpSaberSide() { return fp.saberSide || 0; }, inspect: () => startInspect(player), stopInspect: () => stopInspect(true), get inspecting() { const s = fp.ins; return s ? { t: s.t, wpn: s.wpn, kind: s.kind, out: s.out, fade: s.fade, hold: s.hold } : null; },
   fpPumpZ: () => +fp.pumpPart.position.z.toFixed(3), get shake() { return shake; },
+  fpAim: (on) => { vinilRmb = !!on && vinilPistolView(); }, // teste: segura a mira do vinil em 1ª pessoa
+  vinilFp: () => ({ w: fp.vinilW, key: vinilFpKey(vinilFpWeapon()), rel: fp.vinilRel ? +fp.vinilRel.k.toFixed(2) : -1, rootVis: fp.root.visible, hands: fp.vinilHands ? fp.vinilHands.check() : null, ads: +ads.toFixed(2) }),
   fpHands: () => ({ arms: fp.fpRef.arms.visible, armsP: fp.fpRef.armsP.visible, pump: fp.pumpHand.visible, saberR: !!fp.fpRef.saberR && fp.fpRef.saberR.visible, saberL: !!fp.fpRef.saberL && fp.fpRef.saberL.visible, bowGrip: !!fp.fpRef.bowGrip && fp.fpRef.bowGrip.visible, bowDraw: !!fp.fpRef.bowDraw && fp.fpRef.bowDraw.visible, kr: fp.kr.visible, knifeFlip: fp.kpiv.rotation.x }),
   fpCross: () => { const g = fp.guns[CROSS]; fp.root.updateMatrixWorld(true); const w = (v) => g.localToWorld(v.clone()), h = fp.fpRef.bowDraw.getWorldPosition(new V3()); const tip = w(new V3(0, 0.05, -0.44)).project(fpCam), lt = w(new V3(-0.24, 0.14, -0.46)).project(fpCam), butt = w(new V3(0, -0.01, 0.33)); return { tip: [tip.x, tip.y], limbL: [lt.x, lt.y], butt: butt.toArray(), fore: h.distanceTo(w(g.userData.fore)), knot: h.distanceTo(w(g.userData.draw)) }; },
   fpHandErr: () => { const p = player, g = fp.guns[p.weapon]; if (!g) return 0; fp.root.updateWorldMatrix(true, true); const d = (h, o, pt) => h.getWorldPosition(new V3()).distanceTo(o.localToWorld(pt.clone()));
@@ -12804,20 +12840,37 @@ function ensureVinilHands() {
   return vinilHands;
 }
 function vinilFpShoot() {
-  const w = WEAPONS[PISTOL];
+  const wi = vinilFpWeapon(), w = WEAPONS[wi];
   if (fp.vinilRel) return;
-  if (gameTime < (fp.vinilNext || 0)) return;
+  if (gameTime < (fp.vinilNext || 0) || fp.vinilDrawUntil > gameTime) return;
+  if (w.bolt && fp.actionT > 0) return;
   fp.vinilNext = gameTime + (w.rate || 0.16);
-  fp.kick = Math.min(0.14, (fp.kick || 0) + w.recoil * 2.5);
+  if (w.melee) { // faca: o golpe do próprio rig da faca
+    fp.knifeT = 0; fp.knifeKind = 'slash'; fp.knifeVar = 0;
+    try { sfx.knife(1, 'slash'); } catch (e) { /* golpe segue sem som */ }
+    return;
+  }
+  fp.kick = Math.min(w.scope ? 0.2 : 0.14, (fp.kick || 0) + w.recoil * 2.5);
   fp.kickAge = 0;
   fp.flashT = 0.05;
-  ejectBrass(w.key);
+  if (!w.bolt) ejectBrass(w.key);
   gunShot(w, 1, 0, 0, 0);
+  if (w.bolt) { try { playSniperBolt(w, 0.9, 0, 0); } catch (e) { /* ferrolho segue sem som */ } fp.actionT = fp.actionLen = w.rate; }
+}
+function vinilPickWeapon(slot) { // 1-4 no Quartel em 1ª pessoa do vinil
+  if (!vinilDollOn() || !qCam.fp) return;
+  const wi = VINIL_FP_W[slot - 1];
+  if (wi == null || wi === vinilFpWeapon()) return;
+  fp.vinilW = wi; fp.vinilRel = null; fp.actionT = 0; fp.kick = 0;
+  fp.vinilDrawUntil = gameTime + 0.42; fp.vinilDrawDur = 0.42;
+  if (wi === KNIFE) { fp.knifeDrawT = MELEE.draw + 0.1; fp.knifeT = 99; try { sfx.knifeDraw(0.8); } catch (e) { /* saca sem som */ } }
+  flashMsg(WEAPONS[wi].short);
 }
 function vinilBothReload() {
   ensureVinilHands();
-  if (vinilDollOn() && qCam.fp && !fp.vinilRel) {
-    const w = WEAPONS[PISTOL];
+  const vw = WEAPONS[vinilFpWeapon()];
+  if (vinilDollOn() && qCam.fp && !fp.vinilRel && !vw.melee && !(vw.bolt && fp.actionT > 0)) {
+    const w = vw;
     fp.vinilRel = { t: 0, k: 0, len: w.reload || 1.1, key: gameTime + Math.random() };
     fp.reloadVar = Math.random();
     try { reloadSfx(w, 1); } catch (e) { /* recarga visual segue sem o som */ }
@@ -12835,6 +12888,7 @@ function showVinilFp() {
 }
 function hideVinilFp() {
   fp.vinilFpLive = false;
+  vinilLmb = vinilRmb = false;
   fp.vinilRel = null;
   fp.vinilDrawUntil = 0;
   stowVinilHands();
@@ -12925,7 +12979,7 @@ function quartelVinilHands() { // V no Quartel, só com ?boneco=vinil
   if (!vinilDollOn()) return;
   qCam.fp = !qCam.fp;
   if (!qCam.fp) hideVinilFp();
-  flashMsg(qCam.fp ? 'Primeira pessoa · clique atira · R recarrega · V volta' : 'Terceira pessoa');
+  flashMsg(qCam.fp ? 'Primeira pessoa · 1 fuzil · 2 pistola · 3 faca · 4 sniper · clique atira · R recarrega · V volta' : 'Terceira pessoa');
 }
 function quartelHideSelf() { // saiu do Quartel (partida, menu): volta pra 1ª pessoa e esconde o Docão local
   if (!qCam.on) return; qCam.on = false; qCam.dist = 0; qCam.front = false; qCam.orbit = 0; qCam.fp = false; hideVinilFp();

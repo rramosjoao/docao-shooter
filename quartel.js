@@ -227,6 +227,7 @@ export function quartelKey(e) {
   if (e.code === 'KeyQ' && !e.repeat) { openPanel('embarque'); return true; }
   if (e.code === 'KeyF' && !e.repeat) { if (H.lookFront) H.lookFront(); return true; } // ver a frente do próprio boneco; o mouse continua girando o corpo
   if (e.code === 'KeyV' && !e.repeat && vinilDollOn()) { if (H.fpToggle) H.fpToggle(); return true; } // primeira pessoa só do vinil
+  if (/^Digit[1-4]$/.test(e.code) && !e.repeat && vinilDollOn() && H.fpOn && H.fpOn() && H.fpWeapon) { H.fpWeapon(+e.code.slice(5)); return true; } // vinil em 1ª pessoa: 1 fuzil, 2 pistola, 3 faca, 4 sniper
   if (e.code === 'KeyR' && !e.repeat && vinilDollOn()) {
     if (H.fpOn && H.fpOn()) { if (H.fpReload) H.fpReload(); }
     else if (H.vinilReload) H.vinilReload();
