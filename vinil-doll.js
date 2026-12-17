@@ -445,12 +445,45 @@ export function hideVinilShowcase() {
   if (showcase && showcase.parent) showcase.parent.remove(showcase);
 }
 
+// Desempenho (DOC-54): os 5 bonecos da vitrine são SkinnedMesh de ~14 mil triângulos com
+// frustumCulled = false (o osso tira a malha da caixa de bind). Eram desenhados 2× por quadro
+// (cena + mapa de sombra), mais o mixer e o pé no chão, mesmo de costas pra praça ou do outro
+// lado da ilha: ~140 mil dos ~260 mil triângulos do quadro. Agora cada boneco tem um teste
+// próprio contra o frustum da câmera com uma esfera folgada (corpo animado + sombra no chão).
+// Fora dela: invisível (sem draw, sem sombra) e sem mixer. Longe: continua visível, mas sem
+// lançar sombra (a 30+ m ela tem poucos pixels).
+const SHOWCASE_CULL_R = 3.5; // corpo ~2 m + sombra do sol (~1,5 m) + folga do andar/dança
+const SHOWCASE_SHADOW_FAR = 30;
+const _scFrustum = new THREE.Frustum();
+const _scPV = new THREE.Matrix4();
+const _scSphere = new THREE.Sphere();
+let _scCam = null;
+function showcaseCamera(scene) { // a câmera do jogo é filha da cena (main.js: scene.add(camera))
+  if (_scCam && _scCam.parent === scene) return _scCam;
+  _scCam = scene.children.find((o) => o.isPerspectiveCamera) || null;
+  return _scCam;
+}
+
 export function tickVinilShowcase(scene, dt) {
   if (!FLAG || !scene || !sourceModel || !sourceModel._template || !sourceModel._fitPose) return;
   if (!showcase) showcase = buildShowcase();
   if (showcase.parent !== scene) scene.add(showcase);
   const step = Math.max(0, Math.min(0.05, dt || 0));
-  for (const npc of showcase.userData.npcs) stepShowcase(npc, step);
+  const cam = showcaseCamera(scene);
+  if (cam) {
+    cam.updateMatrixWorld(); // a posição desta quadro já foi definida (quartelThirdPerson)
+    _scFrustum.setFromProjectionMatrix(_scPV.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse));
+  }
+  for (const npc of showcase.userData.npcs) {
+    if (cam) {
+      _scSphere.center.copy(npc.group.position).add(showcase.position); _scSphere.center.y += 1;
+      _scSphere.radius = SHOWCASE_CULL_R;
+      if (!_scFrustum.intersectsSphere(_scSphere)) { npc.group.visible = false; npc.clock += step; continue; }
+      npc.group.visible = true;
+      if (npc.mesh) npc.mesh.castShadow = cam.position.distanceTo(_scSphere.center) < SHOWCASE_SHADOW_FAR;
+    }
+    stepShowcase(npc, step);
+  }
 }
 
 function buildShowcase() {

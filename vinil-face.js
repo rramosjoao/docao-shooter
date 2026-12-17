@@ -18,7 +18,19 @@ export function vinilFaceName(now = (typeof performance !== 'undefined' ? perfor
   return VINIL_FACES[slot];
 }
 
+// Desempenho (DOC-54): a pele média sai do atlas inteiro (drawImage + getImageData) e cada
+// boneco gerava as suas 6 texturas 512² do rosto. Com a vitrine eram 6 bonecos × 6 texturas,
+// cada uma subindo pra GPU na 1ª vez que a expressão aparecia (engasgo na praça). Os clones
+// usam o mesmo atlas, então cacheia a pele por textura e as texturas do rosto por pele.
+const _skinOf = new WeakMap();
+const _faceTex = new Map();
 function sampleSkin(map) {
+  if (map && _skinOf.has(map)) return _skinOf.get(map);
+  const skin = sampleSkinRaw(map);
+  if (map && map.image && map.image.width) _skinOf.set(map, skin);
+  return skin;
+}
+function sampleSkinRaw(map) {
   const img = map && map.image;
   const fallback = [224, 156, 88];
   if (!img || !img.width || typeof document === 'undefined') return fallback;
@@ -185,8 +197,13 @@ export function coverVinilFace(map, geo) {
 
 export function attachVinilFace(headBone, map) {
   const skin = sampleSkin(map);
-  const tex = {};
-  for (const name of ['feliz', ...PATCHES]) tex[name] = makeTex(skin, name);
+  const key = skin.map((v) => Math.round(v)).join(',');
+  let tex = _faceTex.get(key);
+  if (!tex) {
+    tex = {};
+    for (const name of ['feliz', ...PATCHES]) tex[name] = makeTex(skin, name);
+    _faceTex.set(key, tex);
+  }
   const mat = new THREE.MeshLambertMaterial({
     map: tex.feliz,
     transparent: true,
@@ -212,6 +229,7 @@ export function applyVinilFace(state, name) {
   const tex = state.tex && state.tex[name];
   if (!tex) return;
   state.name = name;
+  // Só troca o map (sempre um CanvasTexture 512² sRGB): o shader é o mesmo, então sem
+  // material.needsUpdate, que forçava o three a refazer a chave do programa a cada piscada.
   state.mesh.material.map = tex;
-  state.mesh.material.needsUpdate = true;
 }

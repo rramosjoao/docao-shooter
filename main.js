@@ -7934,6 +7934,13 @@ function splashGasClient(pos, owner, o) {
     sync: (c) => { if (gasView) gasView.sync(c); },
   });
 }
+// Desempenho (DOC-54), só no Quartel: a vila é estática (caixas e props mesclados por cor).
+// Sem isso o three recompõe a matriz local e a do mundo de ~300 objetos todo quadro.
+// Fica de fora o que tem nome de coisa que mexe (alvo, porta, telão) caso alguém anime depois.
+function freezeStaticWorld(group) {
+  group.updateMatrixWorld(true);
+  group.traverse((o) => { if (!/alvo|target|porta|door|telao/i.test(o.name || '')) o.matrixAutoUpdate = false; });
+}
 function loadMap(id, inv = false) { // inv: Invasão tem mais caixas de munição (map.invPickups)
   let map = getMap(id);
   if (map.glb && !glbMapReady(id)) { prepareGlbMap(id).catch(() => {}); console.warn('mapa ainda baixando', id); map = currentMap || MAPS[0]; id = map.id; } // quem chama espera o download (mapReady); aqui é só a rede de segurança
@@ -7942,6 +7949,7 @@ function loadMap(id, inv = false) { // inv: Invasão tem mais caixas de muniçã
   if (worldGroup) { scene.remove(worldGroup); disposeWorld(worldGroup); }
   for (const p of pickups) scene.remove(p.mesh); pickups.length = 0;
   const w = local ? buildGlbWorld(id) : buildWorld(map); worldGroup = w.group; scene.add(worldGroup);
+  if (map.id === 'quartel') freezeStaticWorld(worldGroup); // DOC-54: vila estática, sem recompor matriz todo quadro
   nevascaShow = map.id === 'posto-nevasca' ? mountNevasca(worldGroup, map) : null;
   doorGroups = new Map(); for (const g of w.doors || []) doorGroups.set(g.userData.doorId, g);
   nightLights = w.nightLights || []; nightAmb.stop();
@@ -12895,6 +12903,7 @@ function hideVinilFp() {
 }
 const QC = { dist: 4.0, shoulder: 0.55, pivotY: 1.5, lift: 0.2, margin: 0.3 };
 const qPivot = new V3(), qWant = new V3(), qDir = new V3();
+const VINIL_LOG = /[?&]vinilLog=1/.test(location.search);
 function quartelThirdPerson(p, dt) {
   const g = ensureGhost(p.skinId), m = g.model;
   qCam.on = true;
@@ -12962,12 +12971,13 @@ function quartelThirdPerson(p, dt) {
     const found = [];
     for (const o of groups) {
       if (o !== m.group) { scene.remove(o); found.push('removi extra ' + o.uuid.slice(0, 8)); continue; }
+      if (!VINIL_LOG) continue; // DOC-54: a lista malha a malha (e o console.log a cada 2 s) só com ?vinilLog=1
       o.traverse((c) => {
         if (!c.isMesh || !c.visible || c.name === 'mochila' || c.name === 'vinil-rosto') return;
         found.push(`${c.name || c.type} ${c.isSkinnedMesh ? 'skinned' : 'rigida'} sombra=${!!c.castShadow} side=${c.material && c.material.side}`);
       });
     }
-    console.log('vinil corpos na cena', found.filter((s) => s.startsWith('geometry') || s.startsWith('removi')).length, found.join(' | ') || '(nenhum)');
+    if (VINIL_LOG || found.length) console.log('vinil corpos na cena', found.filter((s) => s.startsWith('geometry') || s.startsWith('removi')).length, found.join(' | ') || '(nenhum)');
   }
 }
 function quartelLookFront() { // F no Quartel: câmera na frente do próprio boneco, sem girar o corpo

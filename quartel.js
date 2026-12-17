@@ -142,8 +142,16 @@ function paintPrompt() {
   p.textContent = txt; p.classList.toggle('hidden', !txt); p.classList.toggle('soon', !!(Q.zone && ZONE_ACTIONS[Q.zone.id] && ZONE_ACTIONS[Q.zone.id].soon));
 }
 const ZONE_COLORS = { coreto: '#E7B043', estande: '#B5523E', x1: '#7B3FA0', brecho: '#8CCBEF', arsenal: '#C89358', mural: '#7F9142', cantina: '#E7B043', telao: '#8CCBEF', embarque: '#B5523E' };
+let mapSig = '';
 function paintMap() {
-  const cv = $('qMap'); if (!cv) return; const g = cv.getContext('2d'); const W = cv.width, Hh = cv.height;
+  const cv = $('qMap'); if (!cv) return; const W = cv.width, Hh = cv.height;
+  // Desempenho (DOC-54): redesenhava o canvas inteiro 10×/s mesmo parado. Só redesenha se
+  // mudou a zona, a posição/olhar do jogador (passo de 25 cm / ~3°), os outros ou a fonte.
+  const me = H.player(); let sig = W + 'x' + Hh + '|' + (Q.zone ? Q.zone.id : '') + '|' + (document.fonts ? document.fonts.status : '');
+  if (me && me.alive) sig += '|' + Math.round(me.pos.x * 4) + ',' + Math.round(me.pos.z * 4) + ',' + Math.round(me.yaw * 20);
+  for (const e of H.entities()) if (e && !e.isPlayer && e.alive && e.remote) sig += '|' + Math.round(e.pos.x * 2) + ',' + Math.round(e.pos.z * 2);
+  if (sig === mapSig) return; mapSig = sig;
+  const g = cv.getContext('2d');
   const B0 = QUARTEL_BOUNDS, B = { x0: B0.x0 ?? B0.minX, x1: B0.x1 ?? B0.maxX, z0: B0.z0 ?? B0.minZ, z1: B0.z1 ?? B0.maxZ }, sx = (W - 16) / (B.x1 - B.x0), sz = (Hh - 16) / (B.z1 - B.z0), s = Math.min(sx, sz);
   const X = (x) => 8 + (x - B.x0) * s, Z = (z) => 8 + (z - B.z0) * s;
   g.clearRect(0, 0, W, Hh); g.fillStyle = '#7f9142'; g.strokeStyle = '#3D2412'; g.lineWidth = 3;
