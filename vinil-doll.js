@@ -372,24 +372,43 @@ const _footInv = new THREE.Matrix4();
 function footVertexIndex(mesh) {
   if (mesh.userData.footIdx) return mesh.userData.footIdx;
   const geo = mesh.geometry;
-  const si = geo.attributes.skinIndex, sw = geo.attributes.skinWeight;
+  const pos = geo.attributes.position, si = geo.attributes.skinIndex, sw = geo.attributes.skinWeight;
   const bones = mesh.skeleton.bones;
-  const leg = bones.map((b) => /UpLeg|Leg|Foot|Toe/.test(b.name));
-  const idx = [];
-  for (let i = 0; i < geo.attributes.position.count; i++) {
-    let w = 0;
-    for (let k = 0; k < 4; k++) if (leg[si.getComponent(i, k)]) w += sw.getComponent(i, k);
-    if (w > 0.5) idx.push(i);
+  // Só amostra os pontos extremos da sola/dedos/calcanhar (~30–48 vértices no total,
+  // em vez de milhares de vértices da perna inteira) pra não derrubar o FPS na CPU.
+  const buckets = new Map();
+  for (let b = 0; b < bones.length; b++) {
+    if (/Foot|Toe/.test(bones[b].name)) buckets.set(b, []);
   }
+  for (let i = 0; i < pos.count; i++) {
+    let bestB = -1, bestW = 0;
+    for (let k = 0; k < 4; k++) {
+      const b = si.getComponent(i, k), w = sw.getComponent(i, k);
+      if (w > bestW) { bestW = w; bestB = b; }
+    }
+    const list = buckets.get(bestB);
+    if (list && bestW > 0.35) list.push(i);
+  }
+  const picked = new Set();
+  for (const list of buckets.values()) {
+    if (!list.length) continue;
+    // 6 pontos mais baixos (sola) + 2 mais à frente e 2 mais atrás da metade inferior (ponta/calcanhar)
+    list.sort((a, b) => pos.getY(a) - pos.getY(b));
+    for (let j = 0; j < Math.min(6, list.length); j++) picked.add(list[j]);
+    const low = list.slice(0, Math.max(6, Math.ceil(list.length * 0.4)));
+    low.sort((a, b) => pos.getZ(b) - pos.getZ(a));
+    for (let j = 0; j < Math.min(2, low.length); j++) picked.add(low[j]);
+    for (let j = Math.max(0, low.length - 2); j < low.length; j++) picked.add(low[j]);
+  }
+  const idx = Array.from(picked);
   mesh.userData.footIdx = idx;
   return idx;
 }
 function lowestFootY(group, mesh) {
   const idx = footVertexIndex(mesh);
+  if (!idx.length) return 0;
   // updateMatrixWorld (e não updateWorldMatrix) pra atualizar os filhos: no modo 'attached'
-  // o SkinnedMesh só recalcula o bindMatrixInverse no próprio updateMatrixWorld. Sem isso a
-  // medida usava a matriz do quadro anterior (já levantado) e o levante se acumulava,
-  // deixando o boneco ~22 cm no ar até parado.
+  // o SkinnedMesh só recalcula o bindMatrixInverse no próprio updateMatrixWorld.
   group.updateWorldMatrix(true, false);
   group.updateMatrixWorld(true);
   mesh.skeleton.update();
@@ -404,18 +423,13 @@ function lowestFootY(group, mesh) {
   return minY;
 }
 function keepFeetOnGround(group, fit, state, dt) {
+  if (!group.visible) return;
   const mesh = findSkin(fit);
   if (!mesh || !mesh.skeleton || fit.userData.groundY == null) return;
   fit.position.y = fit.userData.groundY;
-  group.updateWorldMatrix(true, true);
-  let min = lowestFootY(group, mesh);
-  let lift = min < 0 ? -min : 0;
-  if (lift > 0) {
-    fit.position.y = fit.userData.groundY + lift;
-    // segunda passada: a escala do fit pode não ser 1
-    min = lowestFootY(group, mesh);
-    if (min < 0) { lift += -min; fit.position.y = fit.userData.groundY + lift; }
-  }
+  const min = lowestFootY(group, mesh);
+  const lift = min < 0 ? -min : 0;
+  if (lift > 0) fit.position.y = fit.userData.groundY + lift;
   state.footLift = lift;
 }
 
@@ -540,7 +554,10 @@ function stepShowcase(npc, dt) {
   // Agachado da praça: crouch_walk pausado no mesmo quadro inclinado. Sem a soma no spine,
   // que acumulava e fazia o tronco balançar (boneco de posto).
   if (spec.crouchIdle && npc.action) npc.action.time = CROUCH_FRAME;
-  if (spec.clip !== 'dance') keepFeetOnGround(npc.group, npc.fit, npc, dt);
+  if (spec.clip !== 'dance') {
+    if (spec.crouchIdle && npc.footLift != null) npc.fit.position.y = npc.fit.userData.groundY + npc.footLift;
+    else keepFeetOnGround(npc.group, npc.fit, npc, dt);
+  }
   if (npc.face) applyVinilFace(npc.face, vinilFaceName());
 }
 
