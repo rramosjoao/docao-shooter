@@ -71,7 +71,7 @@ function ensureNeutralNpc(scene) {
   if (neutralNpc) return;
   const sc = scene.getObjectByName('docao-vitrine');
   if (!sc || !sc.userData || !sc.userData.npcs || !sc.userData.npcs.length) return;
-  const src = sc.userData.npcs.find((n) => n.spec.id === 'recarregando') || sc.userData.npcs[0];
+  const src = sc.userData.npcs.find((n) => n.spec.id === 'parado') || sc.userData.npcs[0];
   const group = src.group.clone(true);
   // clone() compartilha geometria e material; o material vai ser trocado por um próprio em ensureState
   group.name = 'docao-vitrine-base-neutra';
@@ -88,8 +88,8 @@ function ensureNeutralNpc(scene) {
   const plates = [];
   group.traverse((o) => { if (o.isSprite) plates.push(o); });
   for (const p of plates) p.parent.remove(p);
-  const z = src.spec.z - 3.4;
-  group.position.set(src.spec.x + 1.6, 0, z);
+  // Mesmo lugar de antes na praça (quando a fonte era o 'recarregando' em x 6,2): x 7,8 · z 1,2.
+  group.position.set(7.8, 0, 1.2);
   group.rotation.y = Math.PI; // virado pra praça? mantém de frente para -z? ver
   group.rotation.y = 0;
   sc.add(group);

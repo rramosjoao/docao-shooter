@@ -13,7 +13,8 @@ export const vinilDollOn = () => FLAG;
 const GLB_URL = new URL('./assets/docao-mixamo/docao-vinil-anim.glb', import.meta.url).href;
 
 // Topo do crânio do Docão procedural, sem orelha e sem tufinho.
-export const VINIL_HEAD_TOP = 2.04;
+// DOC-59: 2,04 → 1,90 (~-6,9 %) pra ficar mais proporcional ao Docão antigo lado a lado no Brechó.
+export const VINIL_HEAD_TOP = 1.90;
 // Medidas com os pés em y = 0 (idle), em unidades do mundo:
 //   Docão procedural: crânio (HEAD.y1) 2,040 · tufinho 2,091 · ponta das orelhas 2,395.
 //   Vinil antes: a escala 1,198 levava o percentil 90 da faixa central a 2,04, mas esse
@@ -22,10 +23,12 @@ export const VINIL_HEAD_TOP = 2.04;
 //   ~2,079; ponta do topete 2,143. Ou seja, o crânio do vinil ficava ~2 % acima do antigo.
 //   Correção 2,040 / 2,084 ≈ 0,9789: escala 1,198 → ~1,173, crânio do vinil em 2,040.
 const VINIL_SKULL_MEASURED = 2.084;
-const VINIL_SKULL_FIX = VINIL_HEAD_TOP / VINIL_SKULL_MEASURED;
+// Fator fixo da correção do crânio (2,040 / 2,084): não acompanha VINIL_HEAD_TOP, senão a escala cairia ao quadrado.
+const VINIL_SKULL_FIX = 2.04 / VINIL_SKULL_MEASURED;
 const VINIL_OLD_TOP = 2.28;
 export const vinilFitK = () => VINIL_HEAD_TOP / VINIL_OLD_TOP;
-let _eyeY = 1.52;
+// Olho da câmera em 1ª pessoa acompanha a escala: 1,52 × (1,90 / 2,04) ≈ 1,42.
+let _eyeY = 1.42;
 export const vinilEyeY = () => _eyeY;
 
 const FADE = 0.2;
@@ -239,6 +242,53 @@ function vertexRange(mesh) {
   return { minY, minX, maxX, minZ, maxZ, crown };
 }
 
+
+// DOC-59: cabeça reta no idle. O clipe idle (e o idle_L com arma) deixa a cabeça tombada de lado;
+// depois do mixer, tira só o roll lateral da cabeça (giro em volta do eixo frente/trás do boneco),
+// mantendo o pitch/yaw do clipe. Não mexe em dança, agachado, andar ou recarga.
+const _hsUp = new THREE.Vector3(), _hsFwd = new THREE.Vector3(), _hsRight = new THREE.Vector3();
+const _hsHeadUp = new THREE.Vector3(), _hsRight2 = new THREE.Vector3(), _hsQ = new THREE.Quaternion(), _hsR = new THREE.Quaternion();
+export function straightenVinilHead(group, head) {
+  if (!group || !head || !head.parent) return 0;
+  group.updateWorldMatrix(true, true);
+  group.getWorldQuaternion(_hsQ);
+  _hsUp.set(0, 1, 0).applyQuaternion(_hsQ);
+  _hsFwd.set(0, 0, 1).applyQuaternion(_hsQ);
+  _hsRight.crossVectors(_hsUp, _hsFwd).normalize();
+  head.getWorldQuaternion(_hsQ);
+  _hsRight2.set(1, 0, 0).applyQuaternion(_hsQ);
+  // roll visual = inclinação do eixo direita/esquerda da cabeça (linha dos olhos) em relação à horizontal
+  const roll = Math.asin(Math.max(-1, Math.min(1, _hsRight2.dot(_hsUp))));
+  if (Math.abs(roll) < 0.0015) return roll;
+  // girar em volta do eixo frente do boneco por -roll leva o eixo direito da cabeça pra horizontal
+  _hsR.setFromAxisAngle(_hsFwd, -roll);
+  head.parent.getWorldQuaternion(_pq);
+  head.quaternion.copy(_pq.invert()).multiply(_hsR).multiply(_hsQ);
+  head.updateWorldMatrix(false, true);
+  // yaw: o idle_L (parado com arma) gira peito, pescoço e cabeça ~21° pro lado; endireita o giro
+  // em volta do eixo vertical do boneco pra cabeça olhar pra frente como o quadril.
+  head.getWorldQuaternion(_hsQ);
+  _hsHeadUp.set(0, 0, 1).applyQuaternion(_hsQ);
+  const yaw = Math.atan2(_hsHeadUp.dot(_hsRight), _hsHeadUp.dot(_hsFwd));
+  if (Math.abs(yaw) > 0.0015) {
+    _hsR.setFromAxisAngle(_hsUp, -yaw);
+    head.parent.getWorldQuaternion(_pq);
+    head.quaternion.copy(_pq.invert()).multiply(_hsR).multiply(_hsQ);
+    head.updateWorldMatrix(false, true);
+    // o giro vertical pode reintroduzir um pouco de roll: nivela de novo a linha dos olhos
+    head.getWorldQuaternion(_hsQ);
+    _hsRight2.set(1, 0, 0).applyQuaternion(_hsQ);
+    const roll2 = Math.asin(Math.max(-1, Math.min(1, _hsRight2.dot(_hsUp))));
+    if (Math.abs(roll2) > 0.0015) {
+      _hsR.setFromAxisAngle(_hsFwd, -roll2);
+      head.parent.getWorldQuaternion(_pq);
+      head.quaternion.copy(_pq.invert()).multiply(_hsR).multiply(_hsQ);
+      head.updateWorldMatrix(false, true);
+    }
+  }
+  return roll;
+}
+
 function tick(model, dt, speed, crouch, aim, move) {
   const mixer = model._mixer;
   const actions = model._actions;
@@ -335,6 +385,10 @@ function tick(model, dt, speed, crouch, aim, move) {
   if (gunUp && act.aimW > 0.01) aimArms(model, held, (aim && aim.pitch) || 0, act.aimW, kick);
   if (held && held.kind === 'knife' && act.slashT > 0) slashArm(model, act, step);
   else act.slashT = 0;
+  // Cabeça reta parado em idle (com ou sem arma); dança, agachado, andar e recarga ficam como estão.
+  if (!act.dance && !low && !moving && !(act.reload && !gunUp) && model._bones) {
+    straightenVinilHead(model.group, model._bones.mixamorigHead);
+  }
 }
 
 function fadeUpper(model, name, timeScale, once) {
@@ -669,6 +723,7 @@ function stepShowcase(npc, dt) {
     }
   }
   if (npc.mixer) npc.mixer.update(dt);
+  if (spec.clip === 'idle') straightenVinilHead(npc.group, npc.headBone || (npc.headBone = findBone(npc.body, 'mixamorigHead')));
   // Agachado da praça: crouch_walk pausado no mesmo quadro inclinado. Sem a soma no spine,
   // que acumulava e fazia o tronco balançar (boneco de posto).
   if (spec.crouchIdle && npc.action) npc.action.time = CROUCH_FRAME;
