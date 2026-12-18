@@ -191,7 +191,7 @@ export function tickVinilExpr(scene, active, playerModel, info) {
       if (!st) continue;
       let name = npc.spec.clip === 'dance' ? 'happy' : 'normal';
       if (name === 'normal' && blinkAuto(st, now)) name = 'blink';
-      if (_lock && npc.spec.id === 'recarregando') name = _lock;
+      if (_lock) name = _lock; // trava de foto vale pra todos os bonecos da vitrine
       setExpr(npc.mesh, name);
     }
   }
