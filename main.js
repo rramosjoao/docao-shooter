@@ -135,6 +135,7 @@ import { vinilDollOn, makeVinilDoll, vinilEyeY, vinilFitK, tickVinilShowcase, hi
 import { createVinilFp, preloadVinilFp } from './vinil-fp.js';
 import { tickVinilTargets } from './vinil-targets.js'; // DOC-53: alvos de tiro do Quartel (só ?boneco=vinil)
 import { tickVinilSkins, cycleVinilSkin } from './vinil-skins.js'; // DOC-56: 3 skins existentes no boneco vinil (só ?boneco=vinil)
+import { tickVinilExpr } from './vinil-expr.js'; // DOC-59: Base Neutra + expressões faciais (só ?boneco=vinil)
 const VT_HOOKS = { get scene() { return scene; }, get camera() { return camera; }, get player() { return player; }, groundAt: (x, z) => { try { return groundAt(x, z, 3); } catch (e) { return 0; } }, wallDistance: (o, d, far) => wallDistance(o, d, far), panel: () => quartelPanelOpen(), weapon: () => vinilFpKey(vinilFpWeapon()) };
 import { QUARTEL, isQuartel } from './shared/quartel.js';
 import { skinChannel, ownedWeaponSkins, equippedWeaponSkin, unlockedKnifeModels } from './shared/arsenal-skins.js?v=knife-models';
@@ -8815,6 +8816,7 @@ function loop() {
     if (quartelOn()) quartelTick(dt);
     tickVinilTargets(dt, quartelOn() && vinilDollOn(), quartelOn() ? VT_HOOKS : null); // DOC-53: alvos (só ?boneco=vinil)
     tickVinilSkins(scene, quartelOn() && vinilDollOn(), ghost && ghost.model); // DOC-56: skins na vitrine e no jogador (só ?boneco=vinil)
+    tickVinilExpr(scene, quartelOn() && vinilDollOn(), ghost && ghost.model, { hp: player ? player.hp : null, firing: !!(mouseDown || vinilLmb), aiming: ads > 0.5, dancing: !!emote.on }); // DOC-59
     for (const e of entities) if (!e.isPlayer) updateBot(e, dt);
     updateFootsteps(dt);
     if (gasSim && !online) stepGasLocal();
