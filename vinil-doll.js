@@ -289,6 +289,35 @@ export function straightenVinilHead(group, head) {
   return roll;
 }
 
+// DOC-59: apruma tronco/pescoço/cabeça em pé. O pistol_idle_U (camada de cima com arma) tomba o
+// Spine2 ~23° pra trás, inclina ~7° pro lado e torce ~25°, e o pescoço/cabeça acompanham.
+// Alinha a orientação do osso (no espaço do boneco) à pose 'parado' em pé da vitrine, que é reta.
+// remember() guarda o valor do mixer pra restoreFix desfazer no quadro seguinte (nada acumula).
+const VINIL_UPRIGHT = {
+  mixamorigSpine2: { right: [0.995, -0.060, 0.079], up: [0.057, 0.997, 0.047] },
+  mixamorigNeck: { right: [0.995, -0.068, 0.068], up: [0.063, 0.996, 0.064] },
+  mixamorigHead: { right: [1.000, 0.000, 0.000], up: [0.000, 0.986, 0.164] },
+};
+const _upX = new THREE.Vector3(), _upY = new THREE.Vector3(), _upZ = new THREE.Vector3();
+const _upM = new THREE.Matrix4(), _upT = new THREE.Quaternion(), _upG = new THREE.Quaternion(), _upP = new THREE.Quaternion();
+function uprightVinilBone(model, name) {
+  const bone = model._bones && model._bones[name];
+  const ref = VINIL_UPRIGHT[name];
+  if (!bone || !bone.parent || !ref) return;
+  model.group.updateWorldMatrix(true, true);
+  model.group.getWorldQuaternion(_upG);
+  _upX.set(ref.right[0], ref.right[1], ref.right[2]).normalize();
+  _upY.set(ref.up[0], ref.up[1], ref.up[2]);
+  _upY.addScaledVector(_upX, -_upY.dot(_upX)).normalize();
+  _upZ.crossVectors(_upX, _upY).normalize();
+  _upM.makeBasis(_upX, _upY, _upZ);
+  _upT.setFromRotationMatrix(_upM).premultiply(_upG); // orientação alvo no mundo
+  bone.parent.getWorldQuaternion(_upP);
+  remember(model, bone);
+  bone.quaternion.copy(_upP.invert()).multiply(_upT);
+  bone.updateWorldMatrix(false, true);
+}
+
 function tick(model, dt, speed, crouch, aim, move) {
   const mixer = model._mixer;
   const actions = model._actions;
@@ -382,12 +411,36 @@ function tick(model, dt, speed, crouch, aim, move) {
   // Mira: alinha o peito e o punho direito com roll zerado (arma sempre nivelada, reta e sem inclinar).
   const aimWant = gunUp && !act.reload && aim ? 1 : 0;
   act.aimW = (act.aimW || 0) + (aimWant - (act.aimW || 0)) * (1 - Math.exp(-12 * step));
+  // Em pé (parado ou andando, com ou sem arma): apruma o peito ANTES do aimArms, pra os braços e a
+  // arma seguirem o peito e o aimArms nivelar a arma de novo na frente do peito.
+  const upright = !act.dance && !low && !(act.reload && !gunUp) && !!model._bones;
+  if (upright && gunUp && !act.reload) uprightVinilBone(model, 'mixamorigSpine2');
   if (gunUp && act.aimW > 0.01) aimArms(model, held, (aim && aim.pitch) || 0, act.aimW, kick);
+  // aimArms gira o Spine2 pra alinhar a arma, então reapruma o peito DEPOIS dele e renivela a arma
+  // pelo punho direito (mesma conta do passo 3 do aimArms), sem mexer no peito.
+  if (upright && gunUp && !act.reload && held) {
+    uprightVinilBone(model, 'mixamorigSpine2');
+    if (model._bones.mixamorigRightHand) {
+      const knife = held.kind === 'knife';
+      const pitch = (aim && aim.pitch) || 0;
+      const upA = knife ? Math.max(-0.45, Math.min(0.45, pitch * 0.45)) + 0.14 : Math.max(-1.2, Math.min(1.2, pitch + kick * 0.16));
+      model.group.getWorldQuaternion(_mq);
+      _aim.set(0, Math.sin(upA), Math.cos(upA)).applyQuaternion(_mq).normalize();
+      held.gun.updateWorldMatrix(true, false);
+      held.gun.getWorldQuaternion(_gq);
+      levelWeaponQuat(_aim, knife, _tq);
+      _rq.copy(_tq).multiply(_gq.invert());
+      _rq2.copy(_ID).slerp(_rq, Math.min(1, act.aimW || 0) || 1);
+      turnBoneWorld(model, model._bones.mixamorigRightHand, _rq2);
+    }
+  }
   if (held && held.kind === 'knife' && act.slashT > 0) slashArm(model, act, step);
   else act.slashT = 0;
   // Cabeça reta parado em idle (com ou sem arma); dança, agachado, andar e recarga ficam como estão.
-  if (!act.dance && !low && !moving && !(act.reload && !gunUp) && model._bones) {
-    straightenVinilHead(model.group, model._bones.mixamorigHead);
+  // Depois do aimArms: pescoço e cabeça na postura reta do 'parado' (sem pitch pra cima, roll ou yaw).
+  if (upright) {
+    if (gunUp && !act.reload) uprightVinilBone(model, 'mixamorigNeck');
+    uprightVinilBone(model, 'mixamorigHead');
   }
 }
 
