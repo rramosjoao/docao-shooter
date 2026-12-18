@@ -2769,6 +2769,7 @@ function fire(shooter, origin, dir, wIdx, spread, muzzle, mul = 1, hand = 0) {
     const gHit = gasSim ? gasSim.ray(origin, d, tr.end) : null;
     if (gHit) { clipTrace(tr, origin, d, gHit); gasAcc.set(gHit.c, (gasAcc.get(gHit.c) || 0) + pelletOnGas(w, gHit.t, scale)); }
     if (!online && pitMode() && shooter && shooter.isPlayer && p === 0) pitMarkShot();
+    if (p === 0 && pitVinil3p() && shooter && shooter.isPlayer && ghost && ghost.model && ghost.model.vinilShot) ghost.model.vinilShot();
     if (!online && pitMode() && shooter && shooter.isPlayer) {
       const ph = pitRay(origin.x, origin.y, origin.z, d.x, d.y, d.z, tr.end);
       if (ph) { tr.end = ph.t; tr.stop = 'pit'; pitHit(ph.id, wIdx, { ox: origin.x, oy: origin.y, oz: origin.z, dx: d.x, dy: d.y, dz: d.z }); }
@@ -5553,7 +5554,7 @@ function updateFP(dt) {
   const revK = p.reloadEnd > gameTime ? clamp(1 - (p.reloadEnd - gameTime) / (w.reload || 1), 0, 1) : -1;
   stepCapataz(dt, { time: gameTime, dual: revOn && !!w.akimbo, on: revOn, reload: revK, reloadKey: p.reloadStartT || 0, ads, inspect: revOn && fp.ins && !fp.ins.out ? Math.min(1, fp.ins.t / INSPECT_DUR) : -1 });
   fp.flashT -= dt; fp.flash.visible = fp.flashT > 0 && !w.revolver && !w.gift; fp.flash.position.set(w.rocket ? 0.04 : 0, w.rocket ? 0.056 : 0.01, w.flashZ); fp.flash.scale.setScalar(w.rocket ? 2.2 : w.scope ? 1.6 : w.spin ? 1.4 : 1).z *= 2; fp.flash.rotation.z = Math.random() * 3;
-  fp.root.visible = p.alive && !scoped() && !p.soul && !quartelOn(); // Quartel: mão livre, sem arma // com a luneta a arma some; alma sugada: sem arma na mão
+  fp.root.visible = p.alive && !scoped() && !p.soul && !quartelOn() && !pitVinil3p(); // Quartel: mão livre, sem arma · DOC-60: 3ª pessoa do vinil no Pistoleiro // com a luneta a arma some; alma sugada: sem arma na mão
   sampleSaberTrail();
   tabletK += (tabletWant - tabletK) * Math.min(1, dt * 7);
   radioK += (radioWant - radioK) * Math.min(1, dt * 7);
@@ -6498,7 +6499,7 @@ function updatePlayer(dt) {
   if (gfLock(p)) return;
   if (p.down) { downShoot(p); return; }
   if (hideS && p.hider) hideThirdPerson(p); // Escondido: câmera em 3ª pessoa pra ver o próprio disfarce
-  if (quartelOn() && p.alive) quartelThirdPerson(p, dt); else quartelHideSelf(); // Quartel: 3ª pessoa, vê o próprio Docão
+  if (quartelOn() && p.alive) quartelThirdPerson(p, dt); else if (pitVinil3p() && state === 'playing') quartelThirdPerson(p, dt); else quartelHideSelf(); // Quartel: 3ª pessoa, vê o próprio Docão · DOC-60: Pistoleiro com ?boneco=vinil em 3ª pessoa
   if (p.alive && p.stunUntil > gameTime && !(p.flashUntil > gameTime)) { camera.rotation.x += rand(-1, 1) * 0.012; camera.rotation.y += rand(-1, 1) * 0.012; } // levou choque: mira tremendo. Flashbang só tapa a tela.
   if (shake > 0) {
     if (!guiding) { camera.position.add(new V3(rand(-1, 1), rand(-1, 1), rand(-1, 1)).multiplyScalar(shake * 0.25)); camera.rotation.z += rand(-1, 1) * shake * 0.05; }
@@ -6590,7 +6591,8 @@ function updatePlayer(dt) {
   else if ((mouseDown || latched || bursting) && !p.charging && p.stunUntil <= gameTime && (w.auto || bursting || !firedThisPress || latched) && gameTime >= p.nextFire && canFire && p.switchEnd <= gameTime) {
     firedThisPress = true; clickLatch = 0;
     const aim = new V3(0, 0, -1).applyQuaternion(camera.quaternion);
-    if (!online && pitMode() && pitBallShot(camera.position.x, camera.position.y, camera.position.z, aim.x, aim.y, aim.z)) {
+    const pitAimO = pitVinilShotOrigin(camera.position.clone(), aim);
+    if (!online && pitMode() && pitBallShot(pitAimO.x, pitAimO.y, pitAimO.z, aim.x, aim.y, aim.z)) {
       p.nextFire = gameTime + 0.28;
     } else if (p.mag[p.weapon] > 0) {
       if (p.reloadEnd > gameTime) p.reloadEnd = 0;
@@ -6611,7 +6613,7 @@ function updatePlayer(dt) {
       else if (w.ray) launchRay(p, camera.localToWorld(new V3(0.06 * (1 - ads), -0.04, -0.15)), dir);
       else if (w.corn) { launchCorn(p, camera.localToWorld(new V3(0.12 * (1 - ads), -0.1, 0)), dir); fp.cornCrankT = 0.2; } // manivela dá uma volta
       else if (w.gift) { launchGift(p, camera.localToWorld(new V3(0.14 * (1 - ads), -0.08, 0)), dir); fp.giftTossT = 0.28; }
-      else fire(p, camera.position.clone(), dir, p.weapon, spread, muzzle);
+      else fire(p, pitVinilShotOrigin(camera.position.clone(), dir), dir, p.weapon, spread, pitVinilMuzzle(muzzle)); // DOC-60: 3ª pessoa do vinil no Pistoleiro: tiro sai do plano do boneco (parede atrás da câmera não conta)
       gunShot(w, 1, 0, 0, shotTier(p, p.weapon)); fp.kick = Math.min(0.14, fp.kick + w.recoil * 2.5 * (w.redDot && ads >= (w.redDotAds ?? RED_DOT.ads) ? RED_DOT.visual : 1)); fp.flashT = w.rocket ? 0.08 : 0.04;
       if (p.weapon === CROSS || p.weapon === BOW) { fp.stringT = 0.14; launchShaft(muzzle, dir, p.weapon === CROSS ? 42 : 28); }
       if (w.pump) { sfx.pump(0.9, 0.3); fp.actionT = fp.actionLen = w.rate; fp.kick = 0.2; shake = Math.max(shake, 0.2); } // Calibre 12: coice e tranco de câmera mais pesados
@@ -8327,7 +8329,7 @@ function startGame(mapId) {
     for (const e of entities) respawn(e);
     pickups.forEach((p) => { p.active = false; p.mesh.visible = false; p.respawnAt = Infinity; });
   }
-  if (pitMode()) beginCourse({
+  if (pitMode()) { pitVinil.tp = true; beginCourse({
     scene, player: () => player, groundAt, weapon: () => player && player.weapon,
     map: currentMap && currentMap.id, scoped: () => scoped(), reserveCap: (w) => WEAPONS[w].reserve,
     armPistol: () => armPit(),
@@ -8340,7 +8342,8 @@ function startGame(mapId) {
       bonusGood: () => { tone('sine', 784, 1318, 0.11, 0.16); tone('triangle', 1568, 2093, 0.16, 0.11, 0.08); },
       bonusBad: () => { tone('sawtooth', 196, 78, 0.2, 0.15); tone('square', 98, 52, 0.22, 0.09, 0.06); },
     },
-  });
+  }); }
+
   flashMsg(gfNotice || (armsMode() ? `Corrida Armada · time ${TEAM_NAMES[player.team]} · 2 abates por etapa · V rouba etapa` : compOn() ? `Competitivo ${normSide(+$('compSide').value)}v${normSide(+$('compSide').value)} · time ${TEAM_NAMES[player.team]} · B compra na preparação` : mode === 'bomb' ? `Bomba · você é do time ${TEAM_NAMES[player.team]} · bots ${diffWord}` : hideMode() ? `Docão Escondido (protótipo) · time ${TEAM_NAMES[player.team]} · bots ${diffWord}` : survOn() ? `Survival · ${currentMap.name} · pistola e faca · ${SURV.useLabel} usa a loja · E abre porta` : invMode() ? `Invasão 🎃 · horda ${diffWord} · ${currentMap.name} · ${INV.WAVES} waves · ${KEYS.useLabel} usa poder · ${KEYS.cycleLabel} troca` : x1Mode() ? `X1 · ${currentMap.name} · primeiro a ${X1.KILLS} · ${WEAPONS[x1Gun].short}` : exploreMode() ? `Exploração · ${currentMap.name} · N noclip · , . ou [ ] trocam a primária` : teamMode() ? `Dominação · você é do time ${TEAM_NAMES[player.team]} · bots ${diffWord}` : training() ? 'Estande do Docão · B/N/M trocam a arma' : pitMode() ? `${currentMap.name} · ${currentMap.id === 'granja' ? 'só a Carabina' : 'só a Pistolinha'}` : `Mapa: ${currentMap.name} · bots ${diffWord}`)); if (gfNotice) msgTimer = 4.5; refreshModeHud();
   for (const ev of bombEv) onBombEvent(ev);
   for (const ev of hideEv) onHideEvent(ev);
@@ -8691,6 +8694,13 @@ document.addEventListener('keydown', (e) => {
   if (chatTyping()) { if (e.code === 'Escape') { e.preventDefault(); closeChat(true); } return; }
   if (pitEscQuiet() && (e.code === 'Escape' || e.code === 'KeyP')) { e.preventDefault(); return; }
   if (state === 'playing' && quartelOn() && quartelKey(e)) { e.preventDefault(); return; } // Quartel: E usa a barraca, Q abre o embarque; teclas de combate não fazem nada
+  // DOC-60: Pistoleiro com ?boneco=vinil: V alterna 3ª/1ª pessoa (no lugar da faca rápida) e K troca a skin do vinil.
+  if (state === 'playing' && vinilDollOn() && pitMode() && !e.repeat && (e.code === 'KeyV' || e.code === 'KeyK') && !e.ctrlKey && !e.metaKey && !e.altKey) {
+    e.preventDefault();
+    if (e.code === 'KeyV') { pitVinil.tp = !pitVinil.tp; flashMsg(pitVinil.tp ? 'Terceira pessoa · V volta pra primeira' : 'Primeira pessoa · V volta pra terceira'); }
+    else cycleVinilSkin();
+    return;
+  }
   // Pistoleiro: T recomeça pelo mesmo caminho do botão Reiniciar e do R da chegada.
   // Ctrl/Cmd/Alt ficam com o navegador. Fora do Pistoleiro o T continua abrindo o chat.
   if ((state === 'playing' || state === 'paused') && pitMode() && e.code === 'KeyT') {
@@ -8815,8 +8825,8 @@ function loop() {
     if (online) netTick(dt);
     if (quartelOn()) quartelTick(dt);
     tickVinilTargets(dt, quartelOn() && vinilDollOn(), quartelOn() ? VT_HOOKS : null); // DOC-53: alvos (só ?boneco=vinil)
-    tickVinilSkins(scene, quartelOn() && vinilDollOn(), ghost && ghost.model); // DOC-56: skins na vitrine e no jogador (só ?boneco=vinil)
-    tickVinilExpr(scene, quartelOn() && vinilDollOn(), ghost && ghost.model, { hp: player ? player.hp : null, firing: !!(mouseDown || vinilLmb), aiming: ads > 0.5, dancing: !!emote.on }); // DOC-59
+    tickVinilSkins(scene, (quartelOn() || pitMode()) && vinilDollOn(), ghost && ghost.model); // DOC-56: skins na vitrine e no jogador (só ?boneco=vinil)
+    tickVinilExpr(scene, (quartelOn() || pitMode()) && vinilDollOn(), ghost && ghost.model, { hp: player ? player.hp : null, firing: !!(mouseDown || vinilLmb), aiming: ads > 0.5, dancing: !!emote.on }); // DOC-59
     for (const e of entities) if (!e.isPlayer) updateBot(e, dt);
     updateFootsteps(dt);
     if (gasSim && !online) stepGasLocal();
@@ -8918,7 +8928,7 @@ function loop() {
   jetHum(!!(state === 'playing' && player && player.alive && player.jet && spaceHold));
   try { tickAudio(); } catch (e) { /* áudio falho não trava o quadro */ }
   mgWhirr.set(state === 'playing' && player && player.alive && player.weapon === MINIGUN && !gunner ? player.mgSpin || 0 : 0, !!(player && player.mgFiring)); // giro da minigun (zera fora do jogo: nunca fica zumbindo)
-  if (state !== 'menu' && (state !== 'over' || (matchEnding && matchEnding.firstPerson && !victory.on)) && !emote.on && player && player.alive && !camO && !(hideS && player.hider)) { if (subidoOn) subidoBind(renderer); renderer.clearDepth(); renderer.render(fpScene, fpCam); } // no fim suave a arma continua na mão
+  if (state !== 'menu' && (state !== 'over' || (matchEnding && matchEnding.firstPerson && !victory.on)) && !emote.on && player && player.alive && !camO && !(hideS && player.hider) && !pitVinil3p()) { if (subidoOn) subidoBind(renderer); renderer.clearDepth(); renderer.render(fpScene, fpCam); } // no fim suave a arma continua na mão
   if (subidoOn) subidoPresent(renderer, gameTime, !subidoMotionOk());
 }
 mountUav();
@@ -12905,6 +12915,40 @@ function vinilBothReload() {
 const vinilTp = { guns: {}, mag: {}, rel: null, hud: null, src: null };
 const vinilTpDir = new V3(), vinilTpFrom = new V3(), vinilTpMz = new V3();
 function vinilTpView() { return !!(player && player.alive && vinilDollOn() && quartelOn() && qCam.on && !qCam.fp); }
+// ---------------- DOC-60: boneco vinil em 3ª pessoa no Pistoleiro da Pocilga (?boneco=vinil) ----------------
+// Reaproveita a câmera de 3ª pessoa do Quartel (quartelThirdPerson). O tiro continua o do próprio Pistoleiro
+// (fire/pitRay, munição, recarga, placas): só a origem sai do plano do boneco, na direção do centro da tela.
+const pitVinil = { tp: true, relSeen: false, guns: {} };
+function pitVinil3p() { return !!(player && player.alive && vinilDollOn() && pitMode() && pitVinil.tp && !quartelOn()); }
+function pitVinilShotOrigin(origin, dir) {
+  if (!pitVinil3p() || !dir) return origin;
+  const skip = Math.max(0, (player.pos.x - origin.x) * dir.x + (player.pos.z - origin.z) * dir.z);
+  return origin.addScaledVector(dir, skip);
+}
+const pitVinilMz = new V3();
+function pitVinilMuzzle(fallback) {
+  const m = ghost && ghost.model;
+  if (pitVinil3p() && m && m.vinilMuzzle && m.vinilMuzzle(pitVinilMz)) return pitVinilMz.clone();
+  return fallback;
+}
+function pitVinilGun(wi) {
+  if (pitVinil.guns[wi]) return pitVinil.guns[wi];
+  let src = player && player.model && player.model.guns && player.model.guns[wi];
+  if (!src) { vinilTp.src = vinilTp.src || makeDocao(getSkin(DEFAULT_SKIN)); src = vinilTp.src.guns[wi]; }
+  if (!src) return null;
+  const gun = src.clone(true);
+  gun.name = 'vinil-arma-pistoleiro';
+  gun.traverse((o) => { if (o.isMesh) o.castShadow = true; });
+  return (pitVinil.guns[wi] = gun);
+}
+function pitVinilStep(m) { // arma do Pistoleiro na mão do boneco; recarga e tiro seguem o estado real do jogador
+  const p = player, wi = p.weapon, w = WEAPONS[wi];
+  const kind = w.melee || wi === KNIFE ? 'knife' : wi === PISTOL ? 'pistol' : wi === SNIPER_W ? 'sniper' : 'rifle';
+  if (m.vinilHold) m.vinilHold(pitVinilGun(wi), kind);
+  const rel = p.reloadEnd > gameTime;
+  if (rel && !pitVinil.relSeen && m.vinilReload && !w.melee) m.vinilReload(Math.max(0.3, p.reloadEnd - gameTime));
+  pitVinil.relSeen = rel;
+}
 function vinilTpGun(wi) {
   if (vinilTp.guns[wi]) return vinilTp.guns[wi];
   let src = player && player.model && player.model.guns && player.model.guns[wi];
@@ -13014,7 +13058,7 @@ function quartelThirdPerson(p, dt) {
     vinilTp.rel = null; vinilTpHud(false);
     showVinilFp();
     if (m.tickVinil) m.tickVinil(dt, speed, p.crouch || 0);
-    tickVinilShowcase(scene, dt);
+    if (quartelOn()) tickVinilShowcase(scene, dt);
     qCam.vis = false;
     return;
   }
@@ -13048,7 +13092,7 @@ function quartelThirdPerson(p, dt) {
   // Vista F do vinil: a câmera era a do Docão, com o boneco alto demais. Desce e chega junto com a nova altura.
   const fk = vinilDollOn() && qCam.front ? vinilFitK() : 1;
   const crouchDrop = m.vinil ? (1 - 0.22 * (p.crouch || 0)) : 1;
-  const adsK = m.vinil && vinilTpView() ? ads : 0; // vinil mirando em 3ª pessoa: câmera chega mais perto do ombro
+  const adsK = m.vinil && (vinilTpView() || pitVinil3p()) ? ads : 0; // vinil mirando em 3ª pessoa: câmera chega mais perto do ombro
   const pivotY = QC.pivotY * fk * crouchDrop, dist = QC.dist * fk * (1 - 0.35 * adsK), lift = QC.lift * fk;
   qPivot.set(p.pos.x + rx * QC.shoulder * 0.6, p.pos.y + pivotY, p.pos.z + rz * QC.shoulder * 0.6);
   qWant.set(qPivot.x - fx * dist + rx * QC.shoulder, qPivot.y - fy * dist + lift, qPivot.z - fz * dist + rz * QC.shoulder);
@@ -13069,8 +13113,9 @@ function quartelThirdPerson(p, dt) {
   }
   qCam.want = d; qCam.vis = m.group.visible;
   if (m.vinil && vinilTpView()) vinilTpStep(m, dt);
-  if (m.tickVinil) { const _fy = -Math.sin(p.yaw), _fz = -Math.cos(p.yaw), _rx = Math.cos(p.yaw), _rz = -Math.sin(p.yaw); m.tickVinil(dt, Math.hypot(p.vel.x, p.vel.z), p.crouch || 0, m.vinil && vinilTpView() ? { pitch: p.pitch } : null, { fwd: p.vel.x * _fy + p.vel.z * _fz, right: p.vel.x * _rx + p.vel.z * _rz }); }
-  if (m.vinil) tickVinilShowcase(scene, dt);
+  if (m.vinil && pitVinil3p()) pitVinilStep(m);
+  if (m.tickVinil) { const _fy = -Math.sin(p.yaw), _fz = -Math.cos(p.yaw), _rx = Math.cos(p.yaw), _rz = -Math.sin(p.yaw); m.tickVinil(dt, Math.hypot(p.vel.x, p.vel.z), p.crouch || 0, m.vinil && (vinilTpView() || pitVinil3p()) ? { pitch: p.pitch } : null, { fwd: p.vel.x * _fy + p.vel.z * _fz, right: p.vel.x * _rx + p.vel.z * _rz }); }
+  if (m.vinil && quartelOn()) tickVinilShowcase(scene, dt);
   if (m.vinil && (!m._vinilLog || performance.now() > m._vinilLog)) {
     m._vinilLog = performance.now() + 2000;
     const groups = [];
