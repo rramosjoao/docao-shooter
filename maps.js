@@ -2,6 +2,7 @@ import { addHotmilkNoite } from './maps-hotmilk-noite.js';
 import { addIlhaPururuca } from './maps-ilha-pururuca.js';
 import { addBattleRoyaleMap } from './maps-br.js';
 import { addQuartel } from './maps-quartel.js?v=vila-live-1';
+import { addSkylineHeliponto } from './skyline-heliponto-map.js';
 import { PIT, pitPieces } from './shared/pocilga.js';
 import { GRANJA, granjaPieces } from './shared/granja.js';
 import { morroLeitao } from './favela-map.js';
@@ -1477,6 +1478,9 @@ addBattleRoyaleMap(MAPS, { B }); // DOC-17: Ilha Pururuca + Gulag no céu, só p
 
 // ---------- 14) Quartel do Docão: hub social (maps-quartel.js; social = fora de todos os rodízios de combate) ----------
 addQuartel(MAPS, { B, R, building, fin, DAY });
+
+// ---------- 15) Skyline · Heliponto: fatia oeste 1:1 (skyline-heliponto-map.js; heavy = fora do rodízio) ----------
+addSkylineHeliponto(MAPS, { B, R, fin });
 
 
 export const getMap = (id) => MAPS.find((m) => m.id === id) || MAPS[0];
